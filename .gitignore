@@ -2,6 +2,8 @@
 AGENTS.md
 resources/mockup/
 resources/data/pokeapi_v2_csv/
+resources/data/kingler/
+dist/
 
 # Python-generated files
 __pycache__/
