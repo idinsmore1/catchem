@@ -656,6 +656,18 @@ export function PokemonView({
               {STAT_ROWS.map(({ key, label }) => {
                 const value = pokemon.base_stats[key];
                 const pct = Math.min(100, Math.max(2, (value / STAT_BAR_MAX) * 100));
+                const barColor =
+                  value < 30
+                    ? "bg-red-500"
+                    : value < 60
+                      ? "bg-orange-500"
+                      : value < 90
+                        ? "bg-amber-400"
+                        : value < 120
+                          ? "bg-lime-500"
+                          : value < 150
+                            ? "bg-emerald-500"
+                            : "bg-cyan-500";
                 return (
                   <div key={key} className="flex items-center gap-3">
                     <span className="w-16 shrink-0 text-sm text-slate-600">
@@ -666,7 +678,7 @@ export function PokemonView({
                     </span>
                     <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                       <div
-                        className="h-full rounded-full bg-indigo-700 transition-all"
+                        className={`h-full rounded-full transition-all ${barColor}`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
