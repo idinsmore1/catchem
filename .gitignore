@@ -19,6 +19,7 @@ wheels/
 # Frontend / Bun
 node_modules/
 app/dist/
+*.tsbuildinfo
 
 # Jupyter Notebook
 .ipynb_checkpoints/

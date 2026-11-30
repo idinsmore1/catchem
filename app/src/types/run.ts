@@ -1,0 +1,97 @@
+/**
+ * Run state, encounter tracking, and multi-tab workspace types.
+ */
+
+export type EncounterOutcome = "caught" | "missed" | "skipped";
+export type PokemonStatus = "party" | "box" | "dead";
+
+export const STARTER_LOCATION_ID = "__starter__";
+
+export interface EncounterRecord {
+  locationId: string;
+  outcome: EncounterOutcome;
+  pokemonSlug: string | null;
+  nickname: string;
+  level: number | null;
+  status: PokemonStatus;
+  deathNote: string;
+  caughtAt: string;
+}
+
+export interface TrainerProgress {
+  beaten: boolean;
+  notes?: string;
+}
+
+export interface RunState {
+  id: string;
+  name: string;
+  gameId: string;
+  createdAt: string;
+  rules: string[];
+  encounters: Record<string, EncounterRecord>;
+  beatenTrainers: Record<string, TrainerProgress>;
+}
+
+export interface PersistedRunsV1 {
+  version: 1;
+  activeRunId: string | null;
+  runs: RunState[];
+}
+
+export type TabKind =
+  | "run"
+  | "pokemon"
+  | "location"
+  | "trainer"
+  | "move"
+  | "type"
+  | "item"
+  | "ability";
+
+export interface TabDescriptor {
+  /** Stable unique tab id, e.g. "run" or "pokemon:starly" */
+  id: string;
+  kind: TabKind;
+  /** Entity slug (empty string for the pinned "run" tab) */
+  slug: string;
+  label: string;
+}
+
+export const RUN_TAB: TabDescriptor = {
+  id: "run",
+  kind: "run",
+  slug: "",
+  label: "Run",
+};
+
+export function makeTabId(kind: TabKind, slug: string): string {
+  return kind === "run" ? "run" : `${kind}:${slug}`;
+}
+
+export const KNOWN_RULES: Record<string, { label: string; description: string }> = {
+  "first-encounter": {
+    label: "First encounter only",
+    description: "You may only catch the first wild Pokémon encountered in each area.",
+  },
+  "dupes-clause": {
+    label: "Dupes clause",
+    description: "Skip wild encounters from an evolutionary line you have already caught.",
+  },
+  "level-caps": {
+    label: "Level caps",
+    description: "Do not level Pokémon past the next Gym Leader's ace level.",
+  },
+  nicknames: {
+    label: "Nicknames",
+    description: "Nickname every Pokémon you catch.",
+  },
+  "set-mode": {
+    label: "Set mode",
+    description: "Keep battle style on Set (no free switches on KO).",
+  },
+  "no-items-in-battle": {
+    label: "No items in battle",
+    description: "No healing items from the bag during trainer battles.",
+  },
+};
