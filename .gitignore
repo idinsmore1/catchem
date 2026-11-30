@@ -1,6 +1,7 @@
 # User Defined
 AGENTS.md
 resources/mockup/
+resources/data/pokeapi_v2_csv/
 
 # Python-generated files
 __pycache__/
