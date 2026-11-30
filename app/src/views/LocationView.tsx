@@ -65,10 +65,26 @@ export function LocationView({
 
   const methods = useMemo(() => {
     if (!location) return [];
+    const METHOD_ORDER = [
+      "grass",
+      "walk",
+      "dark-grass",
+      "cave",
+      "surf",
+      "old-rod",
+      "good-rod",
+      "super-rod",
+      "rock-smash",
+      "headbutt",
+      "gift",
+    ];
     const keys = Object.keys(location.encounters);
     return keys.sort((a, b) => {
-      if (a === "walk") return -1;
-      if (b === "walk") return 1;
+      const idxA = METHOD_ORDER.indexOf(a);
+      const idxB = METHOD_ORDER.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
       return a.localeCompare(b);
     });
   }, [location]);

@@ -242,9 +242,9 @@ function WorkspaceShell({
       />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1">{renderActiveView()}</div>
-          <aside className="w-full shrink-0 xl:w-72 2xl:w-80">
+          <aside className="w-full shrink-0 lg:w-72 2xl:w-80">
             <Sidebar
               bundle={bundle}
               dexIndex={dexIndex}

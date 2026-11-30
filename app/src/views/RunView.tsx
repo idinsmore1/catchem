@@ -62,14 +62,19 @@ export function RunView({
   const [encounterFilter, setEncounterFilter] = useState<"story" | "open">("story");
 
   const encounterRows = useMemo<EncounterRowItem[]>(() => {
-    const rows: EncounterRowItem[] = [
-      {
-        locationId: STARTER_LOCATION_ID,
-        locationName: "Starter",
-        isStarter: true,
-        record: run.encounters[STARTER_LOCATION_ID],
-      },
-    ];
+    const hasBundleStarter = dexIndex.storyLocations.some(
+      ({ id, location }) => id === "starter" && location.is_encounter_area,
+    );
+    const rows: EncounterRowItem[] = hasBundleStarter
+      ? []
+      : [
+          {
+            locationId: STARTER_LOCATION_ID,
+            locationName: "Starter",
+            isStarter: true,
+            record: run.encounters[STARTER_LOCATION_ID],
+          },
+        ];
 
     for (const { id, location } of dexIndex.storyLocations) {
       if (!location.is_encounter_area) {
@@ -78,7 +83,7 @@ export function RunView({
       rows.push({
         locationId: id,
         locationName: location.name,
-        isStarter: false,
+        isStarter: id === "starter",
         record: run.encounters[id],
       });
     }
