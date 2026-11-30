@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react";
-import { getPokemonSpriteUrls } from "../data/sprites";
+import { getPokemonBoxIconUrls, getPokemonSpriteUrls } from "../data/sprites";
 import type { GameMeta, PokemonEntry } from "../types/bundle";
 
 type SpriteStage = "primary" | "fallback" | "error";
@@ -73,6 +73,57 @@ export function PokemonSprite({
       onError={handleError}
       loading="lazy"
       className={`sprite-pixelated shrink-0 object-contain select-none ${className}`}
+    />
+  );
+}
+
+export interface PokemonBoxIconProps {
+  pokemon: Pick<PokemonEntry, "id" | "display_name">;
+  className?: string;
+  /** Optional fallback content rendered if neither PC box icon URL loads. */
+  fallback?: ReactElement | null;
+}
+
+/**
+ * Renders the small PC box / party menu sprite icon, falling back cleanly if unavailable.
+ */
+export function PokemonBoxIcon({
+  pokemon,
+  className = "",
+  fallback = null,
+}: PokemonBoxIconProps): ReactElement | null {
+  const [srcStage, setSrcStage] = useState<SpriteStage>("primary");
+
+  useEffect(() => {
+    setSrcStage("primary");
+  }, [pokemon.id]);
+
+  const urls = getPokemonBoxIconUrls(pokemon);
+
+  const handleError = (): void => {
+    if (srcStage === "primary" && urls.fallback && urls.fallback !== urls.primary) {
+      setSrcStage("fallback");
+      return;
+    }
+    setSrcStage("error");
+  };
+
+  if (srcStage === "error") {
+    return fallback;
+  }
+
+  const src = srcStage === "primary" ? urls.primary : urls.fallback;
+
+  return (
+    <img
+      src={src}
+      alt={pokemon.display_name}
+      title={pokemon.display_name}
+      width={36}
+      height={27}
+      onError={handleError}
+      loading="lazy"
+      className={`sprite-pixelated h-7 w-9 shrink-0 object-contain select-none -my-1 ${className}`}
     />
   );
 }

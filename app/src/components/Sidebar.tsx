@@ -1,5 +1,6 @@
 import { useMemo, useRef, type ChangeEvent, type ReactElement } from "react";
 import { AlertTriangle, Download, Upload } from "lucide-react";
+import { PokemonBoxIcon } from "./PokemonSprite";
 import {
   getActiveLevelCap,
   getNextBoss,
@@ -267,36 +268,32 @@ export function Sidebar({
               return (
                 <li
                   key={record.locationId}
-                  className="flex items-baseline justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                  className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
                 >
-                  <div className="min-w-0 truncate text-sm">
-                    {nickname ? (
-                      <>
-                        <span className="font-semibold text-slate-900">
-                          {nickname}
-                        </span>{" "}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenTab("pokemon", slug, displayName)
-                          }
-                          className="text-slate-500 hover:text-indigo-700 hover:underline"
-                        >
-                          {displayName}
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onOpenTab("pokemon", slug, displayName)}
-                        className="font-semibold text-slate-900 hover:text-indigo-700 hover:underline"
-                      >
-                        {displayName}
-                      </button>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTab("pokemon", slug, displayName)}
+                    title={displayName}
+                    className="group flex min-w-0 items-center gap-2 text-left text-sm"
+                  >
+                    {species ? (
+                      <PokemonBoxIcon
+                        pokemon={species}
+                        fallback={
+                          nickname ? (
+                            <span className="text-slate-500 group-hover:text-indigo-700 group-hover:underline">
+                              {displayName}
+                            </span>
+                          ) : null
+                        }
+                      />
+                    ) : null}
+                    <span className="truncate font-semibold text-slate-900 group-hover:text-indigo-700 group-hover:underline">
+                      {nickname || displayName}
+                    </span>
+                  </button>
                   {record.level !== null && (
-                    <span className="shrink-0 text-xs font-medium text-slate-600">
+                    <span className="shrink-0 text-xs font-medium text-slate-600 tabular-nums">
                       Lv. {record.level}
                     </span>
                   )}
@@ -408,36 +405,30 @@ export function Sidebar({
                 return (
                   <li
                     key={record.locationId}
-                    className="flex items-baseline justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                    className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
                   >
-                    <div className="min-w-0 truncate text-sm">
-                      {nickname ? (
-                        <>
-                          <span className="font-semibold text-slate-900">
-                            {nickname}
-                          </span>{" "}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenTab("pokemon", slug, displayName)
-                            }
-                            className="text-slate-500 hover:text-indigo-700 hover:underline"
-                          >
-                            {displayName}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenTab("pokemon", slug, displayName)
+                    <button
+                      type="button"
+                      onClick={() => onOpenTab("pokemon", slug, displayName)}
+                      title={displayName}
+                      className="group flex min-w-0 items-center gap-2 text-left text-sm"
+                    >
+                      {species ? (
+                        <PokemonBoxIcon
+                          pokemon={species}
+                          fallback={
+                            nickname ? (
+                              <span className="text-slate-500 group-hover:text-indigo-700 group-hover:underline">
+                                {displayName}
+                              </span>
+                            ) : null
                           }
-                          className="font-semibold text-slate-900 hover:text-indigo-700 hover:underline"
-                        >
-                          {displayName}
-                        </button>
-                      )}
-                    </div>
+                        />
+                      ) : null}
+                      <span className="truncate font-semibold text-slate-900 group-hover:text-indigo-700 group-hover:underline">
+                        {nickname || displayName}
+                      </span>
+                    </button>
                     {record.level !== null && (
                       <span className="shrink-0 text-xs font-medium text-slate-600">
                         Lv. {record.level}

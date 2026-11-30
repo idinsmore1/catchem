@@ -26,3 +26,15 @@ export function getPokemonSpriteUrls(
     fallback: applyTemplate(meta.sprite_fallback_url_template, pokemon),
   };
 }
+
+/**
+ * Resolve small PC box / party menu icon URLs (Gen 7 primary, Gen 8 fallback).
+ */
+export function getPokemonBoxIconUrls(
+  pokemon: Pick<PokemonEntry, "id">,
+): PokemonSpriteUrls {
+  return {
+    primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-vii/icons/${pokemon.id}.png`,
+    fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-viii/icons/${pokemon.id}.png`,
+  };
+}
