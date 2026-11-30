@@ -1,0 +1,476 @@
+import { Fragment, useEffect, useMemo, useState, type ReactElement } from "react";
+import { Check, Pencil } from "lucide-react";
+import {
+  findDupeEncounter,
+  formatMethodName,
+  type DerivedDexIndex,
+} from "../data/dex";
+import type { GameBundle, NearbyLocation } from "../types/bundle";
+import type { RunState, TabKind } from "../types/run";
+
+export interface LocationViewProps {
+  bundle: GameBundle;
+  dexIndex: DerivedDexIndex;
+  run: RunState;
+  locationId: string;
+  onOpenTab: (kind: TabKind, slug: string, label: string) => void;
+  onOpenEncounterModal: (locationId: string) => void;
+  onToggleTrainerBeaten: (trainerId: string, beaten: boolean) => void;
+}
+
+interface AggregatedWildSlot {
+  key: string;
+  pokemonId: string;
+  displayName: string;
+  minLevel: number;
+  maxLevel: number;
+  rate: number;
+  conditions: string[];
+}
+
+function formatCondition(condition: string): string {
+  return condition
+    .split(/[-_]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function formatLevelRange(minLevel: number, maxLevel: number): string {
+  if (minLevel === maxLevel) {
+    return `Lv. ${minLevel}`;
+  }
+  return `Lv. ${minLevel}–${maxLevel}`;
+}
+
+function formatRate(rate: number): string {
+  const rounded = Math.round(rate * 10) / 10;
+  return `${rounded}%`;
+}
+
+/**
+ * Location detail tab: connected routes, user encounter status card,
+ * wild Pokémon encounter table with dupes-clause annotations, and trainers.
+ */
+export function LocationView({
+  bundle,
+  dexIndex,
+  run,
+  locationId,
+  onOpenTab,
+  onOpenEncounterModal,
+  onToggleTrainerBeaten,
+}: LocationViewProps): ReactElement {
+  const location = bundle.locations[locationId];
+
+  const methods = useMemo(() => {
+    if (!location) return [];
+    const keys = Object.keys(location.encounters);
+    return keys.sort((a, b) => {
+      if (a === "walk") return -1;
+      if (b === "walk") return 1;
+      return a.localeCompare(b);
+    });
+  }, [location]);
+
+  const [selectedMethod, setSelectedMethod] = useState<string>(methods[0] ?? "");
+
+  useEffect(() => {
+    if (methods.length === 0) {
+      setSelectedMethod("");
+      return;
+    }
+    if (!methods.includes(selectedMethod)) {
+      setSelectedMethod(methods[0]);
+    }
+  }, [locationId, methods, selectedMethod]);
+
+  const activeMethod = methods.includes(selectedMethod)
+    ? selectedMethod
+    : (methods[0] ?? "");
+
+  const aggregatedWildRows = useMemo<AggregatedWildSlot[]>(() => {
+    if (!location || !activeMethod) {
+      return [];
+    }
+    const rawEntries = location.encounters[activeMethod] ?? [];
+    const grouped = new Map<string, AggregatedWildSlot>();
+
+    for (const entry of rawEntries) {
+      const normalizedConditions = [...entry.conditions].sort();
+      const groupKey = `${entry.pokemon_id}|${normalizedConditions.join(",")}`;
+      const existing = grouped.get(groupKey);
+      const displayName =
+        bundle.pokemon[entry.pokemon_id]?.display_name ?? entry.pokemon_id;
+
+      if (existing) {
+        existing.minLevel = Math.min(existing.minLevel, entry.min_level);
+        existing.maxLevel = Math.max(existing.maxLevel, entry.max_level);
+        existing.rate += entry.rate;
+      } else {
+        grouped.set(groupKey, {
+          key: groupKey,
+          pokemonId: entry.pokemon_id,
+          displayName,
+          minLevel: entry.min_level,
+          maxLevel: entry.max_level,
+          rate: entry.rate,
+          conditions: normalizedConditions,
+        });
+      }
+    }
+
+    return Array.from(grouped.values()).sort(
+      (a, b) =>
+        b.rate - a.rate ||
+        a.minLevel - b.minLevel ||
+        a.displayName.localeCompare(b.displayName),
+    );
+  }, [activeMethod, bundle.pokemon, location]);
+
+  if (!location) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        Location <span className="font-semibold">{locationId}</span> was not found in{" "}
+        {bundle.meta.name}.
+      </div>
+    );
+  }
+
+  const nearbyLocations: Array<NearbyLocation & { name: string }> = location.nearby
+    .map((item) => {
+      const target = bundle.locations[item.location_id];
+      return target ? { ...item, name: target.name } : null;
+    })
+    .filter((item): item is NearbyLocation & { name: string } => item !== null);
+
+  const encounterRecord = run.encounters[locationId];
+  const caughtPokemon =
+    encounterRecord?.pokemonSlug !== null &&
+    encounterRecord?.pokemonSlug !== undefined
+      ? bundle.pokemon[encounterRecord.pokemonSlug]
+      : undefined;
+  const dupesClauseActive = run.rules.includes("dupes-clause");
+
+  const trainers = location.trainer_ids
+    .map((trainerId) => {
+      const trainer = bundle.trainers[trainerId];
+      return trainer ? { id: trainerId, trainer } : null;
+    })
+    .filter(
+      (item): item is { id: string; trainer: NonNullable<typeof item>["trainer"] } =>
+        item !== null,
+    );
+
+  return (
+    <div className="space-y-6">
+      {/* Header row */}
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+            {location.name}
+          </h1>
+
+          {nearbyLocations.length > 0 && (
+            <p className="text-sm text-slate-500">
+              {nearbyLocations.length === 1 ? "Near " : "Between "}
+              {nearbyLocations.map((nearby, idx) => {
+                const isLast = idx === nearbyLocations.length - 1;
+                const isSecondToLast = idx === nearbyLocations.length - 2;
+                let separator = "";
+                if (!isLast) {
+                  if (nearbyLocations.length === 2) {
+                    separator = " and ";
+                  } else if (isSecondToLast) {
+                    separator = ", and ";
+                  } else {
+                    separator = ", ";
+                  }
+                }
+                return (
+                  <Fragment key={nearby.location_id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenTab("location", nearby.location_id, nearby.name)
+                      }
+                      className="font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                      {nearby.name}
+                    </button>
+                    {separator}
+                  </Fragment>
+                );
+              })}
+            </p>
+          )}
+        </div>
+
+        {/* Your encounter here card */}
+        <div className="min-w-[260px] rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-xs font-medium text-slate-500">
+                Your encounter here
+              </div>
+              {!encounterRecord ? (
+                <div className="mt-1 text-sm font-semibold text-slate-900">
+                  {location.is_encounter_area ? "Encounter open" : "Not logged"}
+                </div>
+              ) : encounterRecord.outcome === "caught" &&
+                encounterRecord.pokemonSlug ? (
+                <>
+                  <div
+                    className={`mt-1 text-base font-bold ${
+                      encounterRecord.status === "dead"
+                        ? "text-red-700"
+                        : "text-slate-900"
+                    }`}
+                  >
+                    {encounterRecord.nickname.trim()
+                      ? `${encounterRecord.nickname.trim()} the ${caughtPokemon?.display_name ?? encounterRecord.pokemonSlug}`
+                      : (caughtPokemon?.display_name ?? encounterRecord.pokemonSlug)}
+                    {encounterRecord.status === "dead" ? ", dead" : ""}
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-500">
+                    {encounterRecord.status === "dead" ? (
+                      <>
+                        {encounterRecord.level !== null
+                          ? `Caught/lost at Lv. ${encounterRecord.level}`
+                          : "Lost"}
+                        {encounterRecord.deathNote.trim()
+                          ? ` — ${encounterRecord.deathNote.trim()}`
+                          : ""}
+                      </>
+                    ) : (
+                      <>
+                        {encounterRecord.status === "party"
+                          ? "In party"
+                          : "In box"}
+                        {encounterRecord.level !== null
+                          ? `, Lv. ${encounterRecord.level}`
+                          : ""}
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-1 text-sm font-semibold text-slate-600">
+                  {encounterRecord.outcome === "missed"
+                    ? "Encounter missed"
+                    : "Encounter skipped"}
+                </div>
+              )}
+            </div>
+
+            {!encounterRecord ? (
+              <button
+                type="button"
+                onClick={() => onOpenEncounterModal(locationId)}
+                className="shrink-0 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                Log encounter
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenEncounterModal(locationId)}
+                className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+              >
+                <Pencil className="h-3 w-3" aria-hidden="true" />
+                Edit
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Wild Pokémon card */}
+      {methods.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Wild Pokémon</h2>
+              {encounterRecord && (
+                <p className="mt-1 text-xs text-slate-500">
+                  Your encounter on this route is used, so this list is for
+                  reference only.
+                </p>
+              )}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="tablist"
+              aria-label="Encounter methods"
+            >
+              {methods.map((method) => {
+                const isActive = method === activeMethod;
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setSelectedMethod(method)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      isActive
+                        ? "bg-[#161e2e] text-white"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {formatMethodName(method)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <th className="py-2.5 pr-4 font-medium">Pokémon</th>
+                  <th className="py-2.5 pr-4 font-medium">Levels</th>
+                  <th className="py-2.5 pr-4 font-medium">Conditions</th>
+                  <th className="py-2.5 pr-4 font-medium">Rate</th>
+                  {dupesClauseActive && (
+                    <th className="py-2.5 font-medium">With the dupes clause</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {aggregatedWildRows.map((row) => {
+                  const dupe = dupesClauseActive
+                    ? findDupeEncounter(dexIndex, run.encounters, row.pokemonId)
+                    : null;
+                  const dupeSpecies =
+                    dupe?.pokemonSlug !== null && dupe?.pokemonSlug !== undefined
+                      ? bundle.pokemon[dupe.pokemonSlug]?.display_name ??
+                        dupe.pokemonSlug
+                      : undefined;
+                  const dupeLabel =
+                    dupe?.nickname.trim() || dupeSpecies || "already caught";
+
+                  return (
+                    <tr key={row.key} className="align-middle">
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenTab("pokemon", row.pokemonId, row.displayName)
+                          }
+                          className="font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                          {row.displayName}
+                        </button>
+                      </td>
+                      <td className="py-3 pr-4 whitespace-nowrap text-slate-700">
+                        {formatLevelRange(row.minLevel, row.maxLevel)}
+                      </td>
+                      <td className="py-3 pr-4 text-slate-700">
+                        {row.conditions.length === 0
+                          ? "Any"
+                          : row.conditions.map(formatCondition).join(", ")}
+                      </td>
+                      <td className="py-3 pr-4 whitespace-nowrap text-slate-700">
+                        {formatRate(row.rate)}
+                      </td>
+                      {dupesClauseActive && (
+                        <td className="py-3 whitespace-nowrap">
+                          {dupe ? (
+                            <span className="text-slate-500">
+                              {dupe.locationId === locationId
+                                ? `Dupe, caught here as ${dupeLabel}`
+                                : `Dupe, you have ${dupeLabel}`}
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-slate-900">
+                              New species
+                            </span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Trainers card */}
+      {trainers.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="mb-3 text-base font-bold text-slate-900">Trainers</h2>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <th className="py-2.5 pr-4 font-medium">Trainer</th>
+                  <th className="py-2.5 pr-4 font-medium">Team</th>
+                  <th className="py-2.5 font-medium">Your run</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {trainers.map(({ id: trainerId, trainer }) => {
+                  const isBeaten = Boolean(run.beatenTrainers[trainerId]?.beaten);
+                  const teamSummary = trainer.party
+                    .map((mon) => {
+                      const species =
+                        bundle.pokemon[mon.pokemon_id]?.display_name ??
+                        mon.pokemon_id;
+                      return `${species} Lv. ${mon.level}`;
+                    })
+                    .join(", ");
+
+                  return (
+                    <tr key={trainerId} className="align-middle">
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenTab("trainer", trainerId, trainer.name)
+                          }
+                          className="font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                          {trainer.name}
+                        </button>
+                      </td>
+                      <td className="py-3 pr-4 text-slate-700">
+                        {teamSummary || "—"}
+                      </td>
+                      <td className="py-3 whitespace-nowrap">
+                        {isBeaten ? (
+                          <button
+                            type="button"
+                            onClick={() => onToggleTrainerBeaten(trainerId, false)}
+                            title="Click to mark as unbeaten"
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            Beaten
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onToggleTrainerBeaten(trainerId, true)}
+                            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            Mark as beaten
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
