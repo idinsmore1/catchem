@@ -123,7 +123,7 @@ export function PokemonBoxIcon({
       height={27}
       onError={handleError}
       loading="lazy"
-      className={`sprite-pixelated h-7 w-9 shrink-0 object-contain select-none -my-1 ${className}`}
+      className={`sprite-pixelated h-7 w-9 shrink-0 -translate-y-1 object-contain object-bottom select-none ${className}`}
     />
   );
 }
