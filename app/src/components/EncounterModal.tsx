@@ -315,6 +315,16 @@ export function EncounterModal({
         : null;
 
     const record: EncounterRecord = {
+      ...(outcome === "caught" && existing
+        ? {
+            ability: existing.ability,
+            nature: existing.nature,
+            heldItem: existing.heldItem,
+            moves: existing.moves,
+            ivs: existing.ivs,
+            evs: existing.evs,
+          }
+        : {}),
       locationId,
       outcome,
       pokemonSlug: outcome === "caught" ? pokemonSlug : null,

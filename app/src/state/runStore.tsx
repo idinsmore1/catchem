@@ -44,9 +44,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isStatSpread(value: unknown): boolean {
+  if (!isPlainObject(value)) return false;
+  const keys = ["hp", "attack", "defense", "sp_atk", "sp_def", "speed"];
+  return keys.every(
+    (k) => typeof value[k] === "number" && Number.isFinite(value[k]),
+  );
+}
+
 function isEncounterRecord(value: unknown): value is EncounterRecord {
   if (!isPlainObject(value)) return false;
-  return (
+  const baseValid =
     typeof value.locationId === "string" &&
     typeof value.outcome === "string" &&
     VALID_OUTCOMES.has(value.outcome as EncounterOutcome) &&
@@ -57,8 +65,53 @@ function isEncounterRecord(value: unknown): value is EncounterRecord {
     typeof value.status === "string" &&
     VALID_STATUSES.has(value.status as PokemonStatus) &&
     typeof value.deathNote === "string" &&
-    typeof value.caughtAt === "string"
-  );
+    typeof value.caughtAt === "string";
+  if (!baseValid) return false;
+
+  if (
+    value.ability !== undefined &&
+    value.ability !== null &&
+    typeof value.ability !== "string"
+  ) {
+    return false;
+  }
+  if (
+    value.nature !== undefined &&
+    value.nature !== null &&
+    typeof value.nature !== "string"
+  ) {
+    return false;
+  }
+  if (
+    value.heldItem !== undefined &&
+    value.heldItem !== null &&
+    typeof value.heldItem !== "string"
+  ) {
+    return false;
+  }
+  if (
+    value.moves !== undefined &&
+    (!Array.isArray(value.moves) ||
+      !value.moves.every((m) => typeof m === "string"))
+  ) {
+    return false;
+  }
+  if (value.ivs !== undefined && !isStatSpread(value.ivs)) {
+    return false;
+  }
+  if (value.evs !== undefined && !isStatSpread(value.evs)) {
+    return false;
+  }
+  return true;
+}
+
+function cloneEncounterRecord(entry: EncounterRecord): EncounterRecord {
+  return {
+    ...entry,
+    ...(entry.moves !== undefined ? { moves: [...entry.moves] } : {}),
+    ...(entry.ivs !== undefined ? { ivs: { ...entry.ivs } } : {}),
+    ...(entry.evs !== undefined ? { evs: { ...entry.evs } } : {}),
+  };
 }
 
 function isTrainerProgress(value: unknown): value is TrainerProgress {
@@ -102,7 +155,7 @@ function validateAndCloneRunFields(
         error: `Invalid encounter record for location '${locationId}'.`,
       };
     }
-    encounters[locationId] = { ...entry };
+    encounters[locationId] = cloneEncounterRecord(entry);
   }
 
   const beatenTrainers: Record<string, TrainerProgress> = {};

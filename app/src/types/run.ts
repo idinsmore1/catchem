@@ -2,6 +2,8 @@
  * Run state, encounter tracking, and multi-tab workspace types.
  */
 
+import type { StatSpread } from "./bundle";
+
 export type EncounterOutcome = "caught" | "missed" | "skipped";
 export type PokemonStatus = "party" | "box" | "dead";
 
@@ -16,6 +18,13 @@ export interface EncounterRecord {
   status: PokemonStatus;
   deathNote: string;
   caughtAt: string;
+  /** Optional caught Pokémon build fields (Phase 2.5 / Phase 3 Damage Calc ready) */
+  ability?: string | null;
+  nature?: string | null;
+  heldItem?: string | null;
+  moves?: string[];
+  ivs?: StatSpread;
+  evs?: StatSpread;
 }
 
 export interface TrainerProgress {
