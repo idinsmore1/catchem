@@ -1,5 +1,5 @@
 import { useMemo, useRef, type ChangeEvent, type ReactElement } from "react";
-import { AlertTriangle, Download, Upload } from "lucide-react";
+import { AlertTriangle, Download, SlidersHorizontal, Upload } from "lucide-react";
 import { PokemonBoxIcon } from "./PokemonSprite";
 import {
   getActiveLevelCap,
@@ -16,6 +16,7 @@ export interface SidebarProps {
   run: RunState;
   activeTab: TabDescriptor;
   onOpenTab: (kind: TabKind, slug: string, label: string) => void;
+  onEditPokemonSet?: (locationId: string) => void;
   onExportRun: () => void;
   onImportRunFile: (file: File) => void;
 }
@@ -112,6 +113,7 @@ export function Sidebar({
   run,
   activeTab,
   onOpenTab,
+  onEditPokemonSet,
   onExportRun,
   onImportRunFile,
 }: SidebarProps): ReactElement {
@@ -292,11 +294,24 @@ export function Sidebar({
                       {nickname || displayName}
                     </span>
                   </button>
-                  {record.level !== null && (
-                    <span className="shrink-0 text-xs font-medium text-slate-600 tabular-nums">
-                      Lv. {record.level}
-                    </span>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {record.level !== null && (
+                      <span className="text-xs font-medium text-slate-600 tabular-nums">
+                        Lv. {record.level}
+                      </span>
+                    )}
+                    {onEditPokemonSet && (
+                      <button
+                        type="button"
+                        onClick={() => onEditPokemonSet(record.locationId)}
+                        title="Edit moves & stats"
+                        aria-label={`Edit moves and stats for ${nickname || displayName}`}
+                        className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-indigo-700 cursor-pointer"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -429,11 +444,24 @@ export function Sidebar({
                         {nickname || displayName}
                       </span>
                     </button>
-                    {record.level !== null && (
-                      <span className="shrink-0 text-xs font-medium text-slate-600">
-                        Lv. {record.level}
-                      </span>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {record.level !== null && (
+                        <span className="text-xs font-medium text-slate-600 tabular-nums">
+                          Lv. {record.level}
+                        </span>
+                      )}
+                      {onEditPokemonSet && (
+                        <button
+                          type="button"
+                          onClick={() => onEditPokemonSet(record.locationId)}
+                          title="Edit moves & stats"
+                          aria-label={`Edit moves and stats for ${nickname || displayName}`}
+                          className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-indigo-700 cursor-pointer"
+                        >
+                          <SlidersHorizontal className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </li>
                 );
               })}

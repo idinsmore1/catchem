@@ -7,6 +7,7 @@ import {
   formatStatName,
   type DerivedDexIndex,
 } from "../data/dex";
+import { calculateActualStats } from "../data/stats";
 import type {
   BaseStats,
   EvolutionStep,
@@ -22,6 +23,7 @@ export interface PokemonViewProps {
   run: RunState;
   pokemonSlug: string;
   onOpenTab: (kind: TabKind, slug: string, label: string) => void;
+  onEditPokemonSet?: (locationId: string) => void;
 }
 
 type MoveTabKey = "level_up" | "machine" | "tutor" | "egg";
@@ -268,6 +270,7 @@ export function PokemonView({
   run,
   pokemonSlug,
   onOpenTab,
+  onEditPokemonSet,
 }: PokemonViewProps): ReactElement {
   const pokemon = bundle.pokemon[pokemonSlug];
 
@@ -600,40 +603,148 @@ export function PokemonView({
                   : (bundle.locations[runEncounter.locationId]?.name ??
                     runEncounter.locationId);
 
+                const caughtAbility = runEncounter.ability
+                  ? (bundle.abilities[runEncounter.ability]?.name ??
+                    toTitleCase(runEncounter.ability))
+                  : null;
+                const caughtNature = runEncounter.nature
+                  ? (bundle.natures[runEncounter.nature]?.name ??
+                    toTitleCase(runEncounter.nature))
+                  : null;
+                const caughtItem = runEncounter.heldItem
+                  ? (bundle.items[runEncounter.heldItem]?.name ??
+                    toTitleCase(runEncounter.heldItem))
+                  : null;
+                const caughtMoves = (runEncounter.moves ?? []).filter(Boolean);
+                const computedStats =
+                  caughtEntry && runEncounter.level !== null
+                    ? calculateActualStats(
+                        caughtEntry.base_stats,
+                        runEncounter.level,
+                        runEncounter.nature
+                          ? bundle.natures[runEncounter.nature]
+                          : undefined,
+                        runEncounter.ivs,
+                        runEncounter.evs,
+                      )
+                    : null;
+
                 return (
-                  <div className="mt-1">
-                    <p
-                      className={`text-sm font-semibold ${
-                        runEncounter.status === "dead"
-                          ? "text-red-700"
-                          : "text-slate-900"
-                      }`}
-                    >
-                      {displayLabel}
-                      {levelPart}, {statusPart}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {isStarter ? (
-                        "Starter Pokémon"
-                      ) : (
-                        <>
-                          Caught on{" "}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenTab(
-                                "location",
-                                runEncounter.locationId,
-                                caughtLocationName,
-                              )
-                            }
-                            className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
-                          >
-                            {caughtLocationName}
-                          </button>
-                        </>
+                  <div className="mt-1 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p
+                          className={`text-sm font-semibold ${
+                            runEncounter.status === "dead"
+                              ? "text-red-700"
+                              : "text-slate-900"
+                          }`}
+                        >
+                          {displayLabel}
+                          {levelPart}, {statusPart}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {isStarter ? (
+                            "Starter Pokémon"
+                          ) : (
+                            <>
+                              Caught on{" "}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenTab(
+                                    "location",
+                                    runEncounter.locationId,
+                                    caughtLocationName,
+                                  )
+                                }
+                                className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
+                              >
+                                {caughtLocationName}
+                              </button>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      {onEditPokemonSet && (
+                        <button
+                          type="button"
+                          onClick={() => onEditPokemonSet(runEncounter.locationId)}
+                          className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          Edit set
+                        </button>
                       )}
-                    </p>
+                    </div>
+
+                    {(caughtAbility || caughtNature || caughtItem) && (
+                      <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">
+                        {caughtNature && (
+                          <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-medium">
+                            {caughtNature}
+                          </span>
+                        )}
+                        {caughtAbility && (
+                          <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-medium">
+                            {caughtAbility}
+                          </span>
+                        )}
+                        {caughtItem && (
+                          <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-medium">
+                            @ {caughtItem}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {caughtMoves.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {caughtMoves.map((moveSlug, idx) => {
+                          const m = bundle.moves[moveSlug];
+                          const mName = m?.name ?? toTitleCase(moveSlug);
+                          return (
+                            <button
+                              key={`${moveSlug}-${idx}`}
+                              type="button"
+                              onClick={() => onOpenTab("move", moveSlug, mName)}
+                              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-800 hover:border-indigo-300 hover:text-indigo-700 cursor-pointer"
+                            >
+                              {m && <TypeBadge type={m.type} size="xs" />}
+                              <span>{mName}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {computedStats && (
+                      <div className="grid grid-cols-6 gap-1 rounded-md border border-slate-200/80 bg-white px-2 py-1 text-center text-[10px] tabular-nums">
+                        <div>
+                          <div className="text-slate-400">HP</div>
+                          <div className="font-semibold text-slate-800">{computedStats.hp}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-400">Atk</div>
+                          <div className="font-semibold text-slate-800">{computedStats.attack}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-400">Def</div>
+                          <div className="font-semibold text-slate-800">{computedStats.defense}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-400">SpA</div>
+                          <div className="font-semibold text-slate-800">{computedStats.sp_atk}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-400">SpD</div>
+                          <div className="font-semibold text-slate-800">{computedStats.sp_def}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-400">Spe</div>
+                          <div className="font-semibold text-slate-800">{computedStats.speed}</div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()

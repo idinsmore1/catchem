@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactElement } from "re
 import { EncounterModal } from "./components/EncounterModal";
 import { NewRunModal } from "./components/NewRunModal";
 import { OmnisearchModal } from "./components/OmnisearchModal";
+import { PokemonSetModal } from "./components/PokemonSetModal";
 import { Sidebar } from "./components/Sidebar";
 import { TabBar } from "./components/TabBar";
 import { TopBar } from "./components/TopBar";
@@ -79,6 +80,7 @@ function WorkspaceShell({
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [encounterModalLocationId, setEncounterModalLocationId] = useState<string | null>(null);
+  const [setModalLocationId, setSetModalLocationId] = useState<string | null>(null);
 
   const dexIndex = useMemo(() => buildDerivedDexIndex(bundle), [bundle]);
   const omnisearchIndex = useMemo(() => buildOmnisearchIndex(bundle), [bundle]);
@@ -105,7 +107,12 @@ function WorkspaceShell({
         setIsSearchOpen((prev) => !prev);
         return;
       }
-      if (event.key === "/" && !isSearchOpen && encounterModalLocationId === null) {
+      if (
+        event.key === "/" &&
+        !isSearchOpen &&
+        encounterModalLocationId === null &&
+        setModalLocationId === null
+      ) {
         const target = event.target as HTMLElement | null;
         const tag = target?.tagName?.toLowerCase() ?? "";
         const isTyping =
@@ -121,7 +128,7 @@ function WorkspaceShell({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isSearchOpen, encounterModalLocationId]);
+  }, [isSearchOpen, encounterModalLocationId, setModalLocationId]);
 
   const handleOpenEncounterModal = useCallback((locationId: string) => {
     setEncounterModalLocationId(locationId);
@@ -153,6 +160,7 @@ function WorkspaceShell({
             run={activeRun}
             pokemonSlug={activeTab.slug}
             onOpenTab={openTab}
+            onEditPokemonSet={setSetModalLocationId}
           />
         );
       case "location":
@@ -251,6 +259,7 @@ function WorkspaceShell({
               run={activeRun}
               activeTab={activeTab}
               onOpenTab={openTab}
+              onEditPokemonSet={setSetModalLocationId}
               onExportRun={onExportRun}
               onImportRunFile={onImportRunFile}
             />
@@ -284,6 +293,18 @@ function WorkspaceShell({
             handleCloseEncounterModal();
           }}
           onClose={handleCloseEncounterModal}
+        />
+      )}
+      {setModalLocationId !== null && activeRun.encounters[setModalLocationId] && (
+        <PokemonSetModal
+          isOpen={true}
+          bundle={bundle}
+          record={activeRun.encounters[setModalLocationId]}
+          onSave={(updated) => {
+            upsertEncounter(updated);
+            setSetModalLocationId(null);
+          }}
+          onClose={() => setSetModalLocationId(null)}
         />
       )}
     </div>
