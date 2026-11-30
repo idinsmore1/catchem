@@ -849,8 +849,8 @@ export function PokemonView({
                     <th className="px-3 py-2.5 font-medium">Move</th>
                     <th className="px-3 py-2.5 font-medium">Type</th>
                     <th className="px-3 py-2.5 font-medium">Category</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Power</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Acc.</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Power</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Acc.</th>
                     <th className="px-3 py-2.5 text-right font-medium">PP</th>
                   </tr>
                 </thead>
@@ -898,10 +898,10 @@ export function PokemonView({
                         <td className="px-3 py-2.5 text-slate-600">
                           {move ? CATEGORY_LABELS[move.category] : "—"}
                         </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-800">
+                        <td className="px-3 py-2.5 text-left tabular-nums text-slate-800">
                           {move?.power ?? "—"}
                         </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-800">
+                        <td className="px-3 py-2.5 text-left tabular-nums text-slate-800">
                           {move?.accuracy ?? "—"}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-slate-800">

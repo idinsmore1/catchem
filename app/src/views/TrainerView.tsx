@@ -243,21 +243,26 @@ function PartyPokemonCard({
                     key={`${moveSlug}-${idx}`}
                     type="button"
                     onClick={() => onOpenTab("move", moveSlug, moveName)}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-slate-50/60 px-2.5 py-1.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_3.75rem_4.25rem] items-center gap-2 rounded-lg border border-slate-200/90 bg-slate-50/60 px-2.5 py-1.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold text-slate-800">
-                        {moveName}
-                      </span>
+                    <span className="truncate text-xs font-semibold text-slate-800">
+                      {moveName}
+                    </span>
+                    <span className="flex justify-start">
                       {moveEntry && (
-                        <>
-                          <TypeBadge type={moveEntry.type} size="xs" />
-                          <CategoryBadge category={moveEntry.category} />
-                        </>
+                        <TypeBadge type={moveEntry.type} size="xs" />
                       )}
-                    </div>
-                    <span className="shrink-0 text-[11px] font-medium text-slate-500 tabular-nums">
-                      {powerText} · {accuracyText}
+                    </span>
+                    <span className="flex justify-start">
+                      {moveEntry && (
+                        <CategoryBadge category={moveEntry.category} />
+                      )}
+                    </span>
+                    <span className="text-left text-[11px] font-medium text-slate-500 tabular-nums">
+                      {powerText}
+                    </span>
+                    <span className="text-left text-[11px] font-medium text-slate-500 tabular-nums">
+                      {accuracyText}
                     </span>
                   </button>
                 );
