@@ -1,3 +1,7 @@
+# User Defined
+AGENTS.md
+resources/mockup/
+
 # Python-generated files
 __pycache__/
 *.py[oc]
@@ -15,4 +19,5 @@ wheels/
 
 # My Stuff
 old_init.py
-
+.DS_Store
+**/.DS_Store
