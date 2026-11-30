@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import type { GameBundle } from "../types/bundle.ts";
+import type { EncounterRecord, TrainerProgress } from "../types/run.ts";
+import {
+  buildDerivedDexIndex,
+  findDupeEncounter,
+  getBadgesEarned,
+  getNextBoss,
+  getTypeEffectiveness,
+} from "./dex.ts";
+import { getPokemonSpriteUrls } from "./sprites.ts";
+
+const platinumBundle = JSON.parse(
+  readFileSync(
+    path.resolve(__dirname, "../../../dist/games/platinum.json"),
+    "utf8",
+  ),
+) as GameBundle;
+
+const dexIndex = buildDerivedDexIndex(platinumBundle);
+
+describe("buildDerivedDexIndex", () => {
+  it("indexes sinnoh-route-201 in pokemonLocations for starly", () => {
+    const starlyLocations = dexIndex.pokemonLocations["starly"];
+    expect(starlyLocations).toBeDefined();
+    expect(
+      starlyLocations.some(
+        (loc) => loc.locationId === "sinnoh-route-201",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("findDupeEncounter", () => {
+  it("matches caught starly across the entire starly evolutionary family", () => {
+    const starlyEncounter: EncounterRecord = {
+      locationId: "sinnoh-route-201",
+      outcome: "caught",
+      pokemonSlug: "starly",
+      nickname: "Jet",
+      level: 3,
+      status: "party",
+      deathNote: "",
+      caughtAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    const encounters: Record<string, EncounterRecord> = {
+      "sinnoh-route-201": starlyEncounter,
+    };
+
+    expect(findDupeEncounter(dexIndex, encounters, "starly")).toEqual(
+      starlyEncounter,
+    );
+    expect(findDupeEncounter(dexIndex, encounters, "staravia")).toEqual(
+      starlyEncounter,
+    );
+    expect(findDupeEncounter(dexIndex, encounters, "staraptor")).toEqual(
+      starlyEncounter,
+    );
+    expect(findDupeEncounter(dexIndex, encounters, "bidoof")).toBeNull();
+  });
+});
+
+describe("getTypeEffectiveness (Gen 4 accuracy)", () => {
+  it("treats Steel as resisting Ghost and Dark in Gen 4", () => {
+    expect(getTypeEffectiveness(platinumBundle, "ghost", ["steel"])).toBe(0.5);
+    expect(getTypeEffectiveness(platinumBundle, "dark", ["steel"])).toBe(0.5);
+  });
+});
+
+describe("Boss & level cap progression", () => {
+  it("starts at 0 badges with Roark (cap 14) and advances to Gardenia (cap 22)", () => {
+    const initialBeaten: Record<string, TrainerProgress> = {};
+    expect(getBadgesEarned(dexIndex, initialBeaten)).toBe(0);
+
+    const firstBoss = getNextBoss(dexIndex, initialBeaten);
+    expect(firstBoss).not.toBeNull();
+    expect(firstBoss!.id).toBe("leader-roark");
+    expect(firstBoss!.trainer.level_cap).toBe(14);
+
+    const afterRoark: Record<string, TrainerProgress> = {
+      "leader-roark": { beaten: true },
+    };
+    expect(getBadgesEarned(dexIndex, afterRoark)).toBe(1);
+
+    const secondBoss = getNextBoss(dexIndex, afterRoark);
+    expect(secondBoss).not.toBeNull();
+    expect(secondBoss!.id).toBe("leader-gardenia");
+    expect(secondBoss!.trainer.level_cap).toBe(22);
+  });
+});
+
+describe("getPokemonSpriteUrls", () => {
+  it("interpolates {id} for both primary and fallback sprite URLs", () => {
+    const starly = platinumBundle.pokemon["starly"];
+    const urls = getPokemonSpriteUrls(platinumBundle.meta, starly);
+
+    expect(urls.primary).toBe(
+      `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/${starly.id}.png`,
+    );
+    expect(urls.fallback).toBe(
+      `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${starly.id}.png`,
+    );
+    expect(urls.primary).not.toContain("{id}");
+    expect(urls.fallback).not.toContain("{id}");
+  });
+});
