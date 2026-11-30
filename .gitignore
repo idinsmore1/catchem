@@ -16,6 +16,10 @@ wheels/
 # Virtual environments
 .venv
 
+# Frontend / Bun
+node_modules/
+app/dist/
+
 # Jupyter Notebook
 .ipynb_checkpoints/
 *.ipynb
