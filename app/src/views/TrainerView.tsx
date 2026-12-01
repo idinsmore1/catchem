@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import {
   Award,
   Backpack,
+  Calculator,
   Check,
   Info,
   MapPin,
@@ -28,6 +29,7 @@ export interface TrainerViewProps {
   trainerId: string;
   onOpenTab: (kind: TabKind, slug: string, label: string) => void;
   onToggleTrainerBeaten: (trainerId: string, beaten: boolean) => void;
+  onOpenCalcForTrainer?: (trainerId: string, partyIndex?: number) => void;
 }
 
 const STAT_ABBREVIATIONS: Array<{ key: keyof StatSpread; label: string }> = [
@@ -293,6 +295,7 @@ export function TrainerView({
   trainerId,
   onOpenTab,
   onToggleTrainerBeaten,
+  onOpenCalcForTrainer,
 }: TrainerViewProps): ReactElement {
   const trainer = bundle.trainers[trainerId];
 
@@ -389,25 +392,38 @@ export function TrainerView({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onToggleTrainerBeaten(trainerId, !isBeaten)}
-            aria-pressed={isBeaten}
-            className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-              isBeaten
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                : "border-indigo-600 bg-indigo-600 text-white shadow-xs hover:bg-indigo-700"
-            }`}
-          >
-            {isBeaten ? (
-              <>
-                <Check className="h-4 w-4" />
-                <span>Beaten ✓</span>
-              </>
-            ) : (
-              <span>Mark as beaten</span>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {onOpenCalcForTrainer && (
+              <button
+                type="button"
+                onClick={() => onOpenCalcForTrainer(trainerId, 0)}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <Calculator className="h-4 w-4 text-indigo-600" />
+                <span>Calc vs {trainer.name}</span>
+              </button>
             )}
-          </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleTrainerBeaten(trainerId, !isBeaten)}
+              aria-pressed={isBeaten}
+              className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                isBeaten
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  : "border-indigo-600 bg-indigo-600 text-white shadow-xs hover:bg-indigo-700"
+              }`}
+            >
+              {isBeaten ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  <span>Beaten ✓</span>
+                </>
+              ) : (
+                <span>Mark as beaten</span>
+              )}
+            </button>
+          </div>
         </div>
 
         {trainer.notes && (

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Check, ChevronDown, Plus, Search } from "lucide-react";
+import { Calculator, Check, ChevronDown, Plus, Search } from "lucide-react";
 import type { RunState } from "../types/run";
+
+export type WorkspaceMode = "tracker" | "calc";
 
 export interface TopBarProps {
   activeRun: RunState | null;
@@ -9,13 +11,15 @@ export interface TopBarProps {
   badgesEarned: number;
   totalBadges: number;
   levelCap: number | null;
+  workspaceMode: WorkspaceMode;
+  onChangeWorkspaceMode: (mode: WorkspaceMode) => void;
   onOpenSearch: () => void;
   onSelectRun: (runId: string) => void;
   onOpenNewRun: () => void;
 }
 
 /**
- * Top navigation header with run switcher, Omnisearch trigger, and run progress stats.
+ * Top navigation header with run switcher, workspace mode toggle, Omnisearch trigger, and run progress stats.
  */
 export function TopBar({
   activeRun,
@@ -24,6 +28,8 @@ export function TopBar({
   badgesEarned,
   totalBadges,
   levelCap,
+  workspaceMode,
+  onChangeWorkspaceMode,
   onOpenSearch,
   onSelectRun,
   onOpenNewRun,
@@ -143,6 +149,40 @@ export function TopBar({
                 </button>
               </div>
             )}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Workspace mode"
+            className="inline-flex shrink-0 items-center rounded-lg bg-slate-800/90 p-0.5 ring-1 ring-slate-700"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeWorkspaceMode("tracker")}
+              aria-pressed={workspaceMode === "tracker"}
+              title="Run Tracker (⌘⇧C)"
+              className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                workspaceMode === "tracker"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-300 hover:bg-slate-700/50 hover:text-white"
+              }`}
+            >
+              Tracker
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeWorkspaceMode("calc")}
+              aria-pressed={workspaceMode === "calc"}
+              title="Damage Calculator (⌘⇧C)"
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                workspaceMode === "calc"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-300 hover:bg-slate-700/50 hover:text-white"
+              }`}
+            >
+              <Calculator className="h-3.5 w-3.5 shrink-0" />
+              <span>Calc</span>
+            </button>
           </div>
         </div>
 

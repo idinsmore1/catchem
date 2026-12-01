@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { DamageCalcWorkspace } from "./components/DamageCalcWorkspace";
 import { EncounterModal } from "./components/EncounterModal";
 import { NewRunModal } from "./components/NewRunModal";
 import { OmnisearchModal } from "./components/OmnisearchModal";
 import { PokemonSetModal } from "./components/PokemonSetModal";
 import { Sidebar } from "./components/Sidebar";
 import { TabBar } from "./components/TabBar";
-import { TopBar } from "./components/TopBar";
+import { TopBar, type WorkspaceMode } from "./components/TopBar";
 import {
   buildDerivedDexIndex,
   getActiveLevelCap,
@@ -78,6 +79,11 @@ function WorkspaceShell({
   } = useRunStore();
   const { tabs, activeTab, activeTabId, openTab, activateTab, closeTab } = useTabStore();
 
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("tracker");
+  const [calcTarget, setCalcTarget] = useState<{
+    trainerId: string | null;
+    partyIndex?: number;
+  }>({ trainerId: null });
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [encounterModalLocationId, setEncounterModalLocationId] = useState<string | null>(null);
   const [setModalLocationId, setSetModalLocationId] = useState<string | null>(null);
@@ -99,9 +105,18 @@ function WorkspaceShell({
     [dexIndex, activeRun.beatenTrainers],
   );
 
-  // Global keyboard shortcuts: Cmd+K / Ctrl+K or '/' opens Omnisearch
+  // Global keyboard shortcuts: Cmd+Shift+C / Ctrl+Shift+C toggles Calc mode; Cmd+K / Ctrl+K or '/' opens Omnisearch
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === "c"
+      ) {
+        event.preventDefault();
+        setWorkspaceMode((prev) => (prev === "tracker" ? "calc" : "tracker"));
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setIsSearchOpen((prev) => !prev);
@@ -137,6 +152,22 @@ function WorkspaceShell({
   const handleCloseEncounterModal = useCallback(() => {
     setEncounterModalLocationId(null);
   }, []);
+
+  const handleOpenCalcForTrainer = useCallback(
+    (trainerId: string, partyIndex?: number) => {
+      setCalcTarget({ trainerId, partyIndex });
+      setWorkspaceMode("calc");
+    },
+    [],
+  );
+
+  const handleOpenTabAndReturnToTracker = useCallback(
+    (kind: TabKind, slug: string, label: string) => {
+      openTab(kind, slug, label);
+      setWorkspaceMode("tracker");
+    },
+    [openTab],
+  );
 
   const renderActiveView = (): ReactElement => {
     switch (activeTab.kind) {
@@ -184,6 +215,7 @@ function WorkspaceShell({
             trainerId={activeTab.slug}
             onOpenTab={openTab}
             onToggleTrainerBeaten={setTrainerBeaten}
+            onOpenCalcForTrainer={handleOpenCalcForTrainer}
           />
         );
       case "move":
@@ -237,42 +269,61 @@ function WorkspaceShell({
         badgesEarned={badgesEarned}
         totalBadges={totalBadges}
         levelCap={levelCap}
+        workspaceMode={workspaceMode}
+        onChangeWorkspaceMode={setWorkspaceMode}
         onOpenSearch={() => setIsSearchOpen(true)}
         onSelectRun={selectRun}
         onOpenNewRun={onOpenNewRun}
       />
-      <TabBar
-        tabs={tabs}
-        activeTabId={activeTabId}
-        onActivate={activateTab}
-        onClose={closeTab}
-        onOpenSearch={() => setIsSearchOpen(true)}
-      />
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-          <div className="min-w-0 flex-1">{renderActiveView()}</div>
-          <aside className="w-full shrink-0 lg:w-72 2xl:w-80">
-            <Sidebar
-              bundle={bundle}
-              dexIndex={dexIndex}
-              run={activeRun}
-              activeTab={activeTab}
-              onOpenTab={openTab}
-              onEditPokemonSet={setSetModalLocationId}
-              onExportRun={onExportRun}
-              onImportRunFile={onImportRunFile}
-            />
-          </aside>
-        </div>
-      </main>
+      {workspaceMode === "tracker" ? (
+        <>
+          <TabBar
+            tabs={tabs}
+            activeTabId={activeTabId}
+            onActivate={activateTab}
+            onClose={closeTab}
+            onOpenSearch={() => setIsSearchOpen(true)}
+          />
+
+          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+              <div className="min-w-0 flex-1">{renderActiveView()}</div>
+              <aside className="w-full shrink-0 lg:w-72 2xl:w-80">
+                <Sidebar
+                  bundle={bundle}
+                  dexIndex={dexIndex}
+                  run={activeRun}
+                  activeTab={activeTab}
+                  onOpenTab={openTab}
+                  onEditPokemonSet={setSetModalLocationId}
+                  onExportRun={onExportRun}
+                  onImportRunFile={onImportRunFile}
+                />
+              </aside>
+            </div>
+          </main>
+        </>
+      ) : (
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
+          <DamageCalcWorkspace
+            bundle={bundle}
+            dexIndex={dexIndex}
+            run={activeRun}
+            initialTrainerId={calcTarget.trainerId}
+            initialPartyIndex={calcTarget.partyIndex}
+            layout="full"
+            onOpenTab={handleOpenTabAndReturnToTracker}
+          />
+        </main>
+      )}
 
       <OmnisearchModal
         isOpen={isSearchOpen}
         gameName={bundle.meta.name}
         omnisearchIndex={omnisearchIndex}
         nextBossId={nextBoss?.id ?? null}
-        onSelect={openTab}
+        onSelect={handleOpenTabAndReturnToTracker}
         onClose={() => setIsSearchOpen(false)}
       />
 
