@@ -208,3 +208,64 @@ def test_platinum_route_204_sub_areas_and_condition_normalization() -> None:
         assert sum(e.rate for e in area.encounters["old-rod"]) == 100
         assert sum(e.rate for e in area.encounters["good-rod"]) == 100
         assert sum(e.rate for e in area.encounters["super-rod"]) == 100
+
+
+def test_platinum_all_wild_encounter_tables_sum_to_100() -> None:
+    """Every standard wild encounter table in Platinum sums to 100% per active time of day."""
+    platinum = extract_game_data(
+        CSV_DIR,
+        PokeApiBindingToml(
+            version="platinum",
+            version_group="platinum",
+            generation=4,
+            region="sinnoh",
+            pokedex="extended-sinnoh",
+        ),
+    )
+
+    standard_methods = {
+        "grass",
+        "walk",
+        "dark-grass",
+        "cave",
+        "surf",
+        "old-rod",
+        "good-rod",
+        "super-rod",
+        "rock-smash",
+        "headbutt",
+    }
+    time_conditions = ("time-morning", "time-day", "time-night")
+
+    checked_tables = 0
+    for loc_id, loc in platinum.locations.items():
+        area_tables = (
+            [(area.id, area.encounters) for area in loc.areas]
+            if loc.areas
+            else [("default", loc.encounters)]
+        )
+        for area_id, encounters_by_method in area_tables:
+            for method, entries in encounters_by_method.items():
+                if method not in standard_methods:
+                    continue
+                checked_tables += 1
+
+                base_sum = sum(e.rate for e in entries if not e.conditions)
+                has_time = any(
+                    any(c in time_conditions for c in e.conditions) for e in entries
+                )
+                if has_time:
+                    for tod in time_conditions:
+                        tod_sum = base_sum + sum(
+                            e.rate for e in entries if e.conditions == [tod]
+                        )
+                        assert tod_sum == 100, (
+                            f"{loc_id}/{area_id}/{method} ({tod}) summed to {tod_sum}, expected 100"
+                        )
+                else:
+                    assert base_sum == 100, (
+                        f"{loc_id}/{area_id}/{method} summed to {base_sum}, expected 100"
+                    )
+
+    # Sanity check that we actually audited a substantial set of tables
+    assert checked_tables > 100

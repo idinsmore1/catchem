@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getLocationEncounterAreas } from "./dex";
 import {
   buildAggregatedWildRows,
   buildLocationFilterOptions,
@@ -7,6 +10,10 @@ import {
   matchesLocationFilter,
 } from "./encounters";
 import type { GameBundle, LocationEntry } from "../types/bundle";
+
+const platinumBundle: GameBundle = JSON.parse(
+  readFileSync(resolve(process.cwd(), "../dist/games/platinum.json"), "utf8"),
+) as GameBundle;
 
 const mockPokemonMap = {
   bidoof: { display_name: "Bidoof" },
@@ -134,5 +141,71 @@ describe("buildAggregatedWildRows", () => {
     );
     expect(oldRodOnly).toHaveLength(1);
     expect(oldRodOnly[0].pokemonId).toBe("magikarp");
+  });
+
+  it("preserves exact 100% encounter rate sums across every standard wild table in Platinum", () => {
+    const standardMethods = new Set([
+      "grass",
+      "walk",
+      "dark-grass",
+      "cave",
+      "surf",
+      "old-rod",
+      "good-rod",
+      "super-rod",
+      "rock-smash",
+      "headbutt",
+    ]);
+    const timeConditions = ["time-morning", "time-day", "time-night"] as const;
+
+    let checkedTables = 0;
+
+    for (const [locId, loc] of Object.entries(platinumBundle.locations)) {
+      for (const area of getLocationEncounterAreas(loc)) {
+        const rows = buildAggregatedWildRows(area, platinumBundle.pokemon);
+        const byMethod = new Map<string, typeof rows>();
+        for (const row of rows) {
+          const list = byMethod.get(row.method) ?? [];
+          list.push(row);
+          byMethod.set(row.method, list);
+        }
+
+        for (const [method, methodRows] of byMethod.entries()) {
+          if (!standardMethods.has(method)) continue;
+          checkedTables += 1;
+
+          const baseSum = methodRows
+            .filter((r) => r.conditions.length === 0)
+            .reduce((acc, r) => acc + r.rate, 0);
+
+          const hasTime = methodRows.some((r) =>
+            r.conditions.some((c) =>
+              (timeConditions as readonly string[]).includes(c.key),
+            ),
+          );
+
+          if (hasTime) {
+            for (const tod of timeConditions) {
+              const todSum =
+                baseSum +
+                methodRows
+                  .filter(
+                    (r) =>
+                      r.conditions.length === 1 && r.conditions[0].key === tod,
+                  )
+                  .reduce((acc, r) => acc + r.rate, 0);
+              expect(
+                todSum,
+                `${locId}/${area.id}/${method} (${tod})`,
+              ).toBe(100);
+            }
+          } else {
+            expect(baseSum, `${locId}/${area.id}/${method}`).toBe(100);
+          }
+        }
+      }
+    }
+
+    expect(checkedTables).toBeGreaterThan(100);
   });
 });
