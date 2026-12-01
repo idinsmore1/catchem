@@ -236,8 +236,8 @@ export function PokemonView({
     <div className="flex flex-col gap-4">
       {/* 1. Top Hero Header */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 shrink-0 flex-col gap-4 sm:flex-row sm:items-start">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
             <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-indigo-200/70 bg-indigo-50/70">
               <PokemonSprite meta={bundle.meta} pokemon={pokemon} size={80} />
             </div>
@@ -324,9 +324,9 @@ export function PokemonView({
             </div>
           </div>
 
-          {/* Visual Evolution Tree (to the right of Pokémon info) */}
+          {/* Visual Evolution Tree (to the right of Pokémon info when space permits, otherwise full-width without clipping) */}
           {evolutionTree && (
-            <div className="min-w-0 max-w-full">
+            <div className="w-fit max-w-full">
               <EvolutionTree
                 meta={bundle.meta}
                 root={evolutionTree}

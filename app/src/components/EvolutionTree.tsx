@@ -111,7 +111,7 @@ function EvolutionArrow({
   onOpenTab: (kind: TabKind, slug: string, label: string) => void;
 }): ReactElement {
   return (
-    <div className="flex min-w-[68px] max-w-[148px] shrink-0 flex-col items-center justify-center gap-0.5 px-1">
+    <div className="flex min-w-[54px] max-w-[140px] shrink-0 flex-col items-center justify-center gap-0.5 px-1">
       <div className="flex flex-col items-center gap-0.5">
         {conditions.map((cond, idx) => (
           <div
@@ -180,7 +180,7 @@ function EvolutionNodeCard({
     return (
       <div
         aria-current="page"
-        className="flex min-w-[68px] shrink-0 flex-col items-center rounded-lg border border-indigo-300 bg-indigo-50/90 px-2 py-1.5 ring-1 ring-indigo-200/70"
+        className="flex min-w-[62px] shrink-0 flex-col items-center rounded-lg border border-indigo-300 bg-indigo-50/90 px-1.5 py-1.5 ring-1 ring-indigo-200/70"
       >
         {inner}
       </div>
@@ -192,7 +192,7 @@ function EvolutionNodeCard({
       type="button"
       onClick={() => onOpenTab("pokemon", node.slug, node.pokemon.display_name)}
       title={`Open ${node.pokemon.display_name}`}
-      className="flex min-w-[68px] shrink-0 flex-col items-center rounded-lg border border-slate-200/90 bg-white px-2 py-1.5 transition hover:border-indigo-300 hover:bg-indigo-50/40 cursor-pointer"
+      className="flex min-w-[62px] shrink-0 flex-col items-center rounded-lg border border-slate-200/90 bg-white px-1.5 py-1.5 transition hover:border-indigo-300 hover:bg-indigo-50/40 cursor-pointer"
     >
       {inner}
     </button>
