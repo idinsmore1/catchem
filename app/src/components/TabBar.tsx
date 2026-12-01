@@ -100,6 +100,7 @@ export function TabBar({
               type="button"
               onClick={() => onActivate(tab.id)}
               aria-current={isActive ? "page" : undefined}
+              title={tab.kind === "run" ? "Jump to Run tab (R)" : undefined}
               className={`flex items-center gap-1.5 py-1.5 text-xs whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                 canClose ? "pl-3 pr-1.5" : "px-3.5"
               }`}

@@ -69,21 +69,21 @@ export function TopBar({
 
   return (
     <header className="bg-[#161e2e] text-white border-b border-slate-800/80">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4">
-        {/* Left: Brand & Run Switcher */}
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="hidden text-sm font-bold tracking-tight text-white sm:inline">
-            Nuzlocke Tracker
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
+        {/* Left: Brand, Run Switcher & Mode Toggle */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <span className="hidden whitespace-nowrap text-sm font-bold tracking-tight text-white sm:inline">
+            Catch&apos;Em
           </span>
           <span className="hidden h-4 w-px bg-slate-700 sm:inline-block" />
 
-          <div ref={dropdownRef} className="relative min-w-0">
+          <div ref={dropdownRef} className="relative max-w-[130px] sm:max-w-[200px]">
             <button
               type="button"
               onClick={() => setDropdownOpen((open) => !open)}
               aria-expanded={dropdownOpen}
               aria-haspopup="menu"
-              className="inline-flex max-w-[230px] items-center gap-1.5 rounded-md bg-slate-800/90 px-2.5 py-1.5 text-xs font-medium text-slate-100 ring-1 ring-slate-700 transition hover:bg-slate-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-slate-800/90 px-2.5 py-1.5 text-xs font-medium text-slate-100 ring-1 ring-slate-700 transition hover:bg-slate-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
             >
               <span className="truncate">{activeLabel}</span>
               <ChevronDown
@@ -187,7 +187,7 @@ export function TopBar({
         </div>
 
         {/* Center: Omnisearch Trigger */}
-        <div className="flex flex-1 justify-center px-2">
+        <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-2">
           <button
             type="button"
             onClick={onOpenSearch}

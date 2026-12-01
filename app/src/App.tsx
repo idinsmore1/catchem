@@ -22,7 +22,7 @@ import { buildOmnisearchIndex } from "./data/search";
 import { RunProvider, useRunStore } from "./state/runStore";
 import { TabProvider, useTabStore } from "./state/tabStore";
 import type { GameBundle, GameCatalog } from "./types/bundle";
-import type { RunState, TabKind } from "./types/run";
+import { RUN_TAB, type RunState, type TabKind } from "./types/run";
 import { LocationView } from "./views/LocationView";
 import { PokemonView } from "./views/PokemonView";
 import { AbilityView, ItemView, MoveView, TypeView } from "./views/ReferenceViews";
@@ -132,7 +132,11 @@ function WorkspaceShell({
         return;
       }
       if (
-        event.key === "/" &&
+        (event.key === "/" ||
+          (!event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            event.key.toLowerCase() === "r")) &&
         !isSearchOpen &&
         encounterModalLocationId === null &&
         setModalLocationId === null
@@ -146,13 +150,18 @@ function WorkspaceShell({
           Boolean(target?.isContentEditable);
         if (!isTyping) {
           event.preventDefault();
-          setIsSearchOpen(true);
+          if (event.key === "/") {
+            setIsSearchOpen(true);
+          } else {
+            setWorkspaceMode("tracker");
+            activateTab(RUN_TAB.id);
+          }
         }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isSearchOpen, encounterModalLocationId, setModalLocationId]);
+  }, [activateTab, isSearchOpen, encounterModalLocationId, setModalLocationId]);
 
   const handleOpenEncounterModal = useCallback((locationId: string) => {
     setEncounterModalLocationId(locationId);
