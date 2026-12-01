@@ -160,6 +160,89 @@ export function calculateActualStats(
   return result;
 }
 
+export interface IvRange {
+  min: number;
+  max: number;
+  mid: number;
+}
+
+/**
+ * Given a Pokémon's base stat, level, nature, EV (default 0 for a fresh catch), and observed
+ * in-game stat value, solves the exact valid IV range `[min, max]` in `0..31` (or `null` if
+ * no IV can produce `observedStat`).
+ */
+export function solveIvRangeForStat(
+  base: number,
+  level: number,
+  observedStat: number,
+  statKey: StatKey,
+  nature: NatureEntry | undefined,
+  ev = 0,
+): IvRange | null {
+  if (!Number.isFinite(observedStat) || observedStat < 1) {
+    return null;
+  }
+  const target = Math.trunc(observedStat);
+  const clampedLevel = clampInt(level, 1, 100);
+  const clampedEv = clampInt(ev, 0, 252);
+  const evBonus = Math.floor(clampedEv / 4);
+  const mult = getNatureMultiplier(nature, statKey);
+
+  let min = -1;
+  let max = -1;
+  for (let iv = 0; iv <= 31; iv += 1) {
+    let computed: number;
+    if (statKey === "hp") {
+      computed =
+        base === 1
+          ? 1
+          : Math.floor(((2 * base + iv + evBonus) * clampedLevel) / 100) +
+            clampedLevel +
+            10;
+    } else {
+      const preNature =
+        Math.floor(((2 * base + iv + evBonus) * clampedLevel) / 100) + 5;
+      computed = Math.floor(preNature * mult);
+    }
+    if (computed === target) {
+      if (min === -1) min = iv;
+      max = iv;
+    }
+  }
+
+  if (min === -1) {
+    return null;
+  }
+  return { min, max, mid: Math.floor((min + max) / 2) };
+}
+
+/**
+ * Solve valid IV ranges for a partial set of observed in-game stats (assuming `evs`, default 0).
+ */
+export function solveIvRangesFromStats(
+  baseStats: BaseStats,
+  level: number,
+  observedStats: Partial<StatSpread>,
+  nature: NatureEntry | undefined,
+  evs: StatSpread = ZERO_SPREAD,
+): Partial<Record<StatKey, IvRange | null>> {
+  const ranges: Partial<Record<StatKey, IvRange | null>> = {};
+  for (const key of STAT_KEYS) {
+    const observed = observedStats[key];
+    if (observed !== undefined) {
+      ranges[key] = solveIvRangeForStat(
+        baseStats[key],
+        level,
+        observed,
+        key,
+        nature,
+        evs[key],
+      );
+    }
+  }
+  return ranges;
+}
+
 /**
  * Returns the sum of EVs across all six stats.
  */

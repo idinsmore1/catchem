@@ -9,6 +9,8 @@ import {
   MAX_IV_SPREAD,
   normalizeNatureStatKey,
   parseShowdownSet,
+  solveIvRangeForStat,
+  solveIvRangesFromStats,
   ZERO_SPREAD,
 } from "./stats.ts";
 
@@ -216,5 +218,42 @@ describe("parseShowdownSet", () => {
 
   it("returns an empty object for blank input", () => {
     expect(parseShowdownSet("   \n  ", platinumBundle)).toEqual({});
+  });
+});
+
+describe("solveIvRangeForStat & solveIvRangesFromStats", () => {
+  it("solves exact IVs for a Lv. 50 Jolly Garchomp with 0 EVs", () => {
+    const garchomp = platinumBundle.pokemon["garchomp"];
+    const jolly = platinumBundle.natures["jolly"];
+    const expected = calculateActualStats(garchomp.base_stats, 50, jolly, MAX_IV_SPREAD, ZERO_SPREAD);
+
+    const solved = solveIvRangesFromStats(garchomp.base_stats, 50, expected, jolly, ZERO_SPREAD);
+    expect(solved.hp).toEqual({ min: 30, max: 31, mid: 30 });
+    expect(solved.speed).toEqual({ min: 30, max: 31, mid: 30 });
+  });
+
+  it("solves accurate IV ranges for a freshly caught Lv. 5 Starly with 0 EVs and rejects impossible stats", () => {
+    const starly = platinumBundle.pokemon["starly"];
+    const adamant = platinumBundle.natures["adamant"];
+    // Starly Lv. 5 Adamant, 0 EVs, Attack IV = 24 -> Attack = floor((floor((2*55+24)*5/100)+5)*1.1) = floor((6+5)*1.1) = 12
+    const range = solveIvRangeForStat(starly.base_stats.attack, 5, 12, "attack", adamant, 0);
+    expect(range).not.toBeNull();
+    for (let iv = 0; iv <= 31; iv += 1) {
+      const actual = calculateActualStats(
+        starly.base_stats,
+        5,
+        adamant,
+        { ...ZERO_SPREAD, attack: iv },
+        ZERO_SPREAD,
+      ).attack;
+      if (iv >= range!.min && iv <= range!.max) {
+        expect(actual).toBe(12);
+      } else {
+        expect(actual).not.toBe(12);
+      }
+    }
+
+    // Impossible Attack stat at Lv. 5
+    expect(solveIvRangeForStat(starly.base_stats.attack, 5, 99, "attack", adamant, 0)).toBeNull();
   });
 });

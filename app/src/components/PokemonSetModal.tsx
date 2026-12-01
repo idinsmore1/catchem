@@ -11,7 +11,9 @@ import {
   getTotalEvs,
   normalizeNatureStatKey,
   parseShowdownSet,
+  solveIvRangeForStat,
   ZERO_SPREAD,
+  type IvRange,
   type StatKey,
 } from "../data/stats";
 import type {
@@ -144,6 +146,12 @@ export function PokemonSetModal({
   const [evs, setEvs] = useState<StatSpread>(() => ({
     ...(record.evs ?? ZERO_SPREAD),
   }));
+  const [observedInputs, setObservedInputs] = useState<
+    Partial<Record<StatKey, string>>
+  >({});
+  const [solvedRanges, setSolvedRanges] = useState<
+    Partial<Record<StatKey, IvRange | null>>
+  >({});
 
   const [pasteOpen, setPasteOpen] = useState<boolean>(false);
   const [pasteText, setPasteText] = useState<string>("");
@@ -163,6 +171,8 @@ export function PokemonSetModal({
     setMoves(toMoveSlots(record.moves));
     setIvs({ ...(record.ivs ?? ZERO_SPREAD) });
     setEvs({ ...(record.evs ?? ZERO_SPREAD) });
+    setObservedInputs({});
+    setSolvedRanges({});
     setPasteOpen(false);
     setPasteText("");
     setPasteStatus(null);
@@ -331,8 +341,47 @@ export function PokemonSetModal({
     const numeric = raw === "" ? 0 : clampInt(Number.parseInt(raw, 10), 0, max);
     if (kind === "iv") {
       setIvs((prev) => ({ ...prev, [stat]: numeric }));
+      setObservedInputs((prev) => {
+        const next = { ...prev };
+        delete next[stat];
+        return next;
+      });
+      setSolvedRanges((prev) => {
+        const next = { ...prev };
+        delete next[stat];
+        return next;
+      });
     } else {
       setEvs((prev) => ({ ...prev, [stat]: numeric }));
+    }
+  };
+
+  const handleObservedStatChange = (stat: StatKey, raw: string): void => {
+    setObservedInputs((prev) => ({ ...prev, [stat]: raw }));
+    if (!pokemon || raw.trim() === "") {
+      setSolvedRanges((prev) => {
+        const next = { ...prev };
+        delete next[stat];
+        return next;
+      });
+      return;
+    }
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setSolvedRanges((prev) => ({ ...prev, [stat]: null }));
+      return;
+    }
+    const range = solveIvRangeForStat(
+      pokemon.base_stats[stat],
+      level,
+      parsed,
+      stat,
+      natureEntry,
+      evs[stat],
+    );
+    setSolvedRanges((prev) => ({ ...prev, [stat]: range }));
+    if (range) {
+      setIvs((prev) => ({ ...prev, [stat]: range.mid }));
     }
   };
 
@@ -683,7 +732,12 @@ export function PokemonSetModal({
                     <th className="px-3 py-2 text-right">Base</th>
                     <th className="px-3 py-2 text-center">IV (0–31)</th>
                     <th className="px-3 py-2 text-center">EV (0–252)</th>
-                    <th className="px-3 py-2 text-right">Actual</th>
+                    <th className="px-3 py-2 text-right">
+                      Actual{" "}
+                      <span className="font-normal text-slate-400">
+                        (type to solve IV)
+                      </span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -693,6 +747,14 @@ export function PokemonSetModal({
                     const isLowered = mult < 1;
                     const baseValue = pokemon ? pokemon.base_stats[key] : "—";
                     const actualValue = actualStats ? actualStats[key] : "—";
+                    const solvedRange = solvedRanges[key];
+                    const hasInvalidObserved = solvedRange === null;
+                    const observedText =
+                      observedInputs[key] !== undefined
+                        ? observedInputs[key]
+                        : actualStats
+                          ? String(actualStats[key])
+                          : "";
 
                     return (
                       <tr key={key} className="hover:bg-slate-50/70">
@@ -719,17 +781,26 @@ export function PokemonSetModal({
                           {baseValue}
                         </td>
                         <td className="px-3 py-1.5 text-center">
-                          <input
-                            type="number"
-                            min={0}
-                            max={31}
-                            aria-label={`${label} IV`}
-                            value={ivs[key]}
-                            onChange={(event) =>
-                              handleStatValueChange("iv", key, event.target.value)
-                            }
-                            className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
-                          />
+                          <div className="inline-flex flex-col items-center gap-0.5">
+                            <input
+                              type="number"
+                              min={0}
+                              max={31}
+                              aria-label={`${label} IV`}
+                              value={ivs[key]}
+                              onChange={(event) =>
+                                handleStatValueChange("iv", key, event.target.value)
+                              }
+                              className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                            />
+                            {solvedRange && (
+                              <span className="text-[10px] font-medium text-indigo-600 tabular-nums">
+                                {solvedRange.min === solvedRange.max
+                                  ? `exact ${solvedRange.min}`
+                                  : `${solvedRange.min}–${solvedRange.max}`}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-3 py-1.5 text-center">
                           <input
@@ -744,16 +815,37 @@ export function PokemonSetModal({
                             className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
                           />
                         </td>
-                        <td
-                          className={`px-3 py-1.5 text-right font-mono text-sm font-semibold ${
-                            isBoosted
-                              ? "text-emerald-700"
-                              : isLowered
-                                ? "text-sky-700"
-                                : "text-slate-900"
-                          }`}
-                        >
-                          {actualValue}
+                        <td className="px-3 py-1.5 text-right">
+                          {pokemon ? (
+                            <input
+                              type="number"
+                              min={1}
+                              max={999}
+                              aria-label={`${label} actual stat`}
+                              title={
+                                hasInvalidObserved
+                                  ? "No valid IV (0–31) produces this stat for the current level, nature, and EV"
+                                  : "Type your Pokémon's in-game stat to auto-compute its IV range"
+                              }
+                              value={observedText}
+                              onChange={(event) =>
+                                handleObservedStatChange(key, event.target.value)
+                              }
+                              className={`w-16 rounded-md border px-2 py-1 text-right font-mono text-sm font-semibold focus:ring-2 focus:outline-none ${
+                                hasInvalidObserved
+                                  ? "border-amber-400 bg-amber-50 text-amber-800 focus:border-amber-500 focus:ring-amber-500/20"
+                                  : isBoosted
+                                    ? "border-slate-200 bg-white text-emerald-700 focus:border-indigo-500 focus:ring-indigo-500/20"
+                                    : isLowered
+                                      ? "border-slate-200 bg-white text-sky-700 focus:border-indigo-500 focus:ring-indigo-500/20"
+                                      : "border-slate-200 bg-white text-slate-900 focus:border-indigo-500 focus:ring-indigo-500/20"
+                              }`}
+                            />
+                          ) : (
+                            <span className="font-mono text-sm font-semibold text-slate-900">
+                              {actualValue}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
