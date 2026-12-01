@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
-import { DamageCalcWorkspace } from "./components/DamageCalcWorkspace";
+import {
+  DamageCalcWorkspace,
+  type CalcTrainerQueue,
+} from "./components/DamageCalcWorkspace";
 import { EncounterModal } from "./components/EncounterModal";
 import { NewRunModal } from "./components/NewRunModal";
 import { OmnisearchModal } from "./components/OmnisearchModal";
@@ -83,6 +86,7 @@ function WorkspaceShell({
   const [calcTarget, setCalcTarget] = useState<{
     trainerId: string | null;
     partyIndex?: number;
+    trainerQueue?: CalcTrainerQueue | null;
   }>({ trainerId: null });
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [encounterModalLocationId, setEncounterModalLocationId] = useState<string | null>(null);
@@ -155,10 +159,27 @@ function WorkspaceShell({
 
   const handleOpenCalcForTrainer = useCallback(
     (trainerId: string, partyIndex?: number) => {
-      setCalcTarget({ trainerId, partyIndex });
+      setCalcTarget({ trainerId, partyIndex, trainerQueue: null });
       setWorkspaceMode("calc");
     },
     [],
+  );
+
+  const handleOpenCalcForRoute = useCallback(
+    (locationName: string, trainerIds: string[], startTrainerId?: string) => {
+      const firstUnbeatenId = trainerIds.find(
+        (id) => !activeRun.beatenTrainers[id]?.beaten,
+      );
+      const targetId =
+        startTrainerId ?? firstUnbeatenId ?? trainerIds[0] ?? null;
+      setCalcTarget({
+        trainerId: targetId,
+        partyIndex: 0,
+        trainerQueue: { title: locationName, trainerIds },
+      });
+      setWorkspaceMode("calc");
+    },
+    [activeRun.beatenTrainers],
   );
 
   const handleOpenTabAndReturnToTracker = useCallback(
@@ -204,6 +225,7 @@ function WorkspaceShell({
             onOpenTab={openTab}
             onOpenEncounterModal={handleOpenEncounterModal}
             onToggleTrainerBeaten={setTrainerBeaten}
+            onOpenCalcForRoute={handleOpenCalcForRoute}
           />
         );
       case "trainer":
@@ -312,6 +334,11 @@ function WorkspaceShell({
             run={activeRun}
             initialTrainerId={calcTarget.trainerId}
             initialPartyIndex={calcTarget.partyIndex}
+            trainerQueue={calcTarget.trainerQueue ?? null}
+            onClearTrainerQueue={() =>
+              setCalcTarget((prev) => ({ ...prev, trainerQueue: null }))
+            }
+            onToggleTrainerBeaten={setTrainerBeaten}
             layout="full"
             onOpenTab={handleOpenTabAndReturnToTracker}
           />

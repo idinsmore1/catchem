@@ -6,12 +6,16 @@ import {
 } from "react";
 import {
   ArrowRight,
+  Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Search,
   Shield,
   Sparkles,
   Swords,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -49,6 +53,11 @@ import type { EncounterRecord, RunState, TabKind } from "../types/run";
 import { PokemonBoxIcon, PokemonSprite } from "./PokemonSprite";
 import { TypeBadge } from "./TypeBadge";
 
+export interface CalcTrainerQueue {
+  title: string;
+  trainerIds: string[];
+}
+
 export interface DamageCalcWorkspaceProps {
   bundle: GameBundle;
   dexIndex: DerivedDexIndex;
@@ -63,6 +72,12 @@ export interface DamageCalcWorkspaceProps {
   layout?: "full" | "compact";
   /** Optional callback to open an entity tab (e.g. clicking a Pokemon or Move name) */
   onOpenTab?: (kind: TabKind, slug: string, label: string) => void;
+  /** Optional ordered trainer queue (e.g. from a Route/Location) for flipping trainers one by one */
+  trainerQueue?: CalcTrainerQueue | null;
+  /** Callback to clear the active route trainer queue */
+  onClearTrainerQueue?: () => void;
+  /** Optional callback to mark/unmark the active trainer as beaten */
+  onToggleTrainerBeaten?: (trainerId: string, beaten: boolean) => void;
 }
 
 type BoostKey = keyof CalcBoosts;
@@ -775,6 +790,9 @@ export function DamageCalcWorkspace({
   lockTrainer = false,
   layout = "full",
   onOpenTab,
+  trainerQueue = null,
+  onClearTrainerQueue,
+  onToggleTrainerBeaten,
 }: DamageCalcWorkspaceProps): ReactElement {
   const compact = layout === "compact";
 
@@ -921,6 +939,29 @@ export function DamageCalcWorkspace({
     ? bundle.trainers[effectiveTrainerId]
     : undefined;
 
+  const validQueueIds = useMemo(
+    () =>
+      (trainerQueue?.trainerIds ?? []).filter((id) =>
+        Boolean(bundle.trainers[id]),
+      ),
+    [trainerQueue, bundle.trainers],
+  );
+  const isQueueActive =
+    !lockTrainer && Boolean(trainerQueue) && validQueueIds.length > 0;
+  const activeQueueIndex =
+    isQueueActive && effectiveTrainerId
+      ? validQueueIds.indexOf(effectiveTrainerId)
+      : -1;
+  const displayQueueIndex = activeQueueIndex >= 0 ? activeQueueIndex : 0;
+  const hasPrevTrainer = activeQueueIndex > 0;
+  const hasNextTrainer =
+    activeQueueIndex >= 0
+      ? activeQueueIndex < validQueueIds.length - 1
+      : validQueueIds.length > 0;
+  const activeTrainerBeaten = effectiveTrainerId
+    ? Boolean(run.beatenTrainers[effectiveTrainerId]?.beaten)
+    : false;
+
   const matchup = useMemo(
     () => calculateMatchup(bundle, playerState, opponentState, fieldState),
     [bundle, playerState, opponentState, fieldState],
@@ -1059,6 +1100,18 @@ export function DamageCalcWorkspace({
     setOpponentState(
       buildCalcStateFromTrainerPokemon(bundle, activeTrainer.party[index]),
     );
+  };
+
+  const handleStepQueue = (delta: -1 | 1): void => {
+    if (!isQueueActive) {
+      return;
+    }
+    const baseIdx =
+      activeQueueIndex >= 0 ? activeQueueIndex : delta > 0 ? -1 : 0;
+    const nextIdx = baseIdx + delta;
+    if (nextIdx >= 0 && nextIdx < validQueueIds.length) {
+      handleSelectTrainer(validQueueIds[nextIdx]);
+    }
   };
 
   const speedBadge = useMemo(() => {
@@ -1499,7 +1552,143 @@ export function DamageCalcWorkspace({
           onOpenTab={onOpenTab}
           topSlot={
             <div className="space-y-2">
-              {!lockTrainer && (
+              {!lockTrainer && isQueueActive && trainerQueue && (
+                <div className="space-y-2 rounded-lg border border-indigo-200/80 bg-indigo-50/40 p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                        {trainerQueue.title}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-600 tabular-nums">
+                        Trainer {displayQueueIndex + 1} of {validQueueIds.length}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="inline-flex items-center rounded-md border border-slate-200 bg-white">
+                        <button
+                          type="button"
+                          onClick={() => handleStepQueue(-1)}
+                          disabled={!hasPrevTrainer}
+                          aria-label="Previous trainer"
+                          title="Previous trainer"
+                          className="inline-flex cursor-pointer items-center justify-center rounded-l-md px-1.5 py-1 text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStepQueue(1)}
+                          disabled={!hasNextTrainer}
+                          aria-label="Next trainer"
+                          title="Next trainer"
+                          className="inline-flex cursor-pointer items-center justify-center rounded-r-md border-l border-slate-200 px-1.5 py-1 text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      {onToggleTrainerBeaten && effectiveTrainerId && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleTrainerBeaten(
+                              effectiveTrainerId,
+                              !activeTrainerBeaten,
+                            )
+                          }
+                          aria-pressed={activeTrainerBeaten}
+                          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                            activeTrainerBeaten
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              : "border-slate-300 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                          }`}
+                        >
+                          {activeTrainerBeaten ? (
+                            <>
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              <span>Beaten</span>
+                            </>
+                          ) : (
+                            <span>Mark beaten</span>
+                          )}
+                        </button>
+                      )}
+
+                      {onClearTrainerQueue && (
+                        <button
+                          type="button"
+                          onClick={onClearTrainerQueue}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                          <span>Clear route</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                    {validQueueIds.map((id) => {
+                      const trainer = bundle.trainers[id];
+                      const isCurrent = id === effectiveTrainerId;
+                      const isBeaten = Boolean(run.beatenTrainers[id]?.beaten);
+
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => handleSelectTrainer(id)}
+                          title={`${trainer.trainer_class} ${trainer.name} (${trainer.party.length} Pokémon)`}
+                          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition ${
+                            isCurrent
+                              ? "border-indigo-500 bg-indigo-50 font-semibold text-indigo-800 shadow-2xs ring-1 ring-indigo-200"
+                              : isBeaten
+                                ? "border-emerald-200/90 bg-emerald-50/50 text-slate-600 hover:border-indigo-300 hover:bg-white"
+                                : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-slate-900"
+                          }`}
+                        >
+                          {isBeaten && (
+                            <Check
+                              className="h-3 w-3 shrink-0 text-emerald-600"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="max-w-[140px] truncate">
+                            {trainer.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {activeTrainer && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-indigo-200/60 pt-1.5 text-[11px] text-slate-500">
+                      <span className="truncate">
+                        {activeTrainer.trainer_class} {activeTrainer.name}
+                      </span>
+                      {onOpenTab && effectiveTrainerId && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenTab(
+                              "trainer",
+                              effectiveTrainerId,
+                              activeTrainer.name,
+                            )
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800"
+                        >
+                          <span>Trainer card</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!lockTrainer && !isQueueActive && (
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                     <div className="relative">
