@@ -10,6 +10,7 @@ import {
   formatTrainerDisplayName,
   getBadgesEarned,
   getGameStarterSlugs,
+  getLocationDisplayName,
   getNextBoss,
   getTypeEffectiveness,
 } from "./dex.ts";
@@ -166,5 +167,24 @@ describe("starter-dependent rival trainer filtering", () => {
     expect(
       formatTrainerDisplayName({ name: "Galactic Grunt 1", trainer_class: "Galactic Grunt" }),
     ).toBe("Galactic Grunt 1");
+  });
+});
+
+describe("getLocationDisplayName", () => {
+  it("resolves starter, bundle locations, custom locations, and fallback ids", () => {
+    const run = {
+      customLocations: [
+        { id: "jubilife-city", name: "Jubilife City" },
+        { id: "custom:hearthome-egg", name: "Hearthome City (Egg)" },
+      ],
+    };
+
+    expect(getLocationDisplayName(platinumBundle, run, "__starter__")).toBe("Starter");
+    expect(getLocationDisplayName(platinumBundle, run, "starter")).toBe("Starter");
+    expect(getLocationDisplayName(platinumBundle, run, "jubilife-city")).toBe("Jubilife City");
+    expect(getLocationDisplayName(platinumBundle, run, "custom:hearthome-egg")).toBe(
+      "Hearthome City (Egg)",
+    );
+    expect(getLocationDisplayName(platinumBundle, run, "unknown-loc")).toBe("unknown-loc");
   });
 });

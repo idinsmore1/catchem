@@ -82,6 +82,8 @@ function WorkspaceShell({
     deleteEncounter,
     setPokemonStatus,
     setTrainerBeaten,
+    addCustomLocation,
+    removeCustomLocation,
   } = useRunStore();
   const { tabs, activeTab, activeTabId, openTab, activateTab, closeTab } = useTabStore();
 
@@ -205,6 +207,8 @@ function WorkspaceShell({
             onOpenEncounterModal={handleOpenEncounterModal}
             onUpdateRules={setRules}
             onSetPokemonStatus={setPokemonStatus}
+            onAddCustomLocation={addCustomLocation}
+            onRemoveCustomLocation={removeCustomLocation}
           />
         );
       case "pokemon":

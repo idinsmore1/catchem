@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type {
+  CustomLocation,
   EncounterOutcome,
   EncounterRecord,
   PersistedRunsV1,
@@ -122,6 +123,16 @@ function isTrainerProgress(value: unknown): value is TrainerProgress {
   );
 }
 
+function isCustomLocation(value: unknown): value is CustomLocation {
+  if (!isPlainObject(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    value.id.trim().length > 0 &&
+    typeof value.name === "string" &&
+    value.name.trim().length > 0
+  );
+}
+
 function validateAndCloneRunFields(
   raw: unknown,
 ): { ok: true; data: Omit<RunState, "id" | "createdAt"> & { id?: string; createdAt?: string } } | { ok: false; error: string } {
@@ -172,6 +183,30 @@ function validateAndCloneRunFields(
         : { beaten: entry.beaten };
   }
 
+  let customLocations: CustomLocation[] | undefined;
+  if (raw.customLocations !== undefined) {
+    if (!Array.isArray(raw.customLocations)) {
+      return {
+        ok: false,
+        error: "Invalid 'customLocations' array.",
+      };
+    }
+    const seenIds = new Set<string>();
+    customLocations = [];
+    for (const item of raw.customLocations) {
+      if (!isCustomLocation(item)) {
+        return {
+          ok: false,
+          error: "Invalid entry in 'customLocations'.",
+        };
+      }
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        customLocations.push({ id: item.id, name: item.name.trim() });
+      }
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -185,6 +220,7 @@ function validateAndCloneRunFields(
       rules: [...raw.rules],
       encounters,
       beatenTrainers,
+      ...(customLocations !== undefined ? { customLocations } : {}),
     },
   };
 }
@@ -268,6 +304,8 @@ export type RunAction =
       beaten: boolean;
       notes?: string;
     }
+  | { type: "ADD_CUSTOM_LOCATION"; location: CustomLocation }
+  | { type: "REMOVE_CUSTOM_LOCATION"; locationId: string }
   | { type: "IMPORT_RUN"; run: RunState };
 
 /**
@@ -429,6 +467,43 @@ export function runReducer(
       });
     }
 
+    case "ADD_CUSTOM_LOCATION": {
+      return updateActiveRun(state, (run) => {
+        const existing = run.customLocations ?? [];
+        const trimmedName = action.location.name.trim();
+        if (
+          !action.location.id.trim() ||
+          !trimmedName ||
+          existing.some((loc) => loc.id === action.location.id)
+        ) {
+          return run;
+        }
+        return {
+          ...run,
+          customLocations: [
+            ...existing,
+            { id: action.location.id, name: trimmedName },
+          ],
+        };
+      });
+    }
+
+    case "REMOVE_CUSTOM_LOCATION": {
+      return updateActiveRun(state, (run) => {
+        const existing = run.customLocations ?? [];
+        if (!existing.some((loc) => loc.id === action.locationId)) {
+          return run;
+        }
+        const nextLocations = existing.filter(
+          (loc) => loc.id !== action.locationId,
+        );
+        return {
+          ...run,
+          customLocations: nextLocations,
+        };
+      });
+    }
+
     case "IMPORT_RUN": {
       const exists = state.runs.some((run) => run.id === action.run.id);
       const nextRuns = exists
@@ -484,6 +559,9 @@ export function loadPersistedRuns(): PersistedRunsV1 {
           rules: validated.data.rules,
           encounters: validated.data.encounters,
           beatenTrainers: validated.data.beatenTrainers,
+          ...(validated.data.customLocations !== undefined
+            ? { customLocations: validated.data.customLocations }
+            : {}),
         });
       }
     }
@@ -575,6 +653,9 @@ export function parseImportedRunJson(
       rules: validated.data.rules,
       encounters: validated.data.encounters,
       beatenTrainers: validated.data.beatenTrainers,
+      ...(validated.data.customLocations !== undefined
+        ? { customLocations: validated.data.customLocations }
+        : {}),
     },
   };
 }
@@ -601,6 +682,8 @@ export interface RunStoreValue {
     beaten: boolean,
     notes?: string,
   ) => void;
+  addCustomLocation: (location: CustomLocation) => void;
+  removeCustomLocation: (locationId: string) => void;
   importRunJson: (
     raw: string,
   ) => { ok: true; run: RunState } | { ok: false; error: string };
@@ -692,6 +775,14 @@ export function RunProvider({ children }: RunProviderProps): ReactNode {
     [],
   );
 
+  const addCustomLocation = useCallback((location: CustomLocation): void => {
+    dispatch({ type: "ADD_CUSTOM_LOCATION", location });
+  }, []);
+
+  const removeCustomLocation = useCallback((locationId: string): void => {
+    dispatch({ type: "REMOVE_CUSTOM_LOCATION", locationId });
+  }, []);
+
   const importRunJson = useCallback(
     (raw: string): { ok: true; run: RunState } | { ok: false; error: string } => {
       const result = parseImportedRunJson(raw);
@@ -722,6 +813,8 @@ export function RunProvider({ children }: RunProviderProps): ReactNode {
       setPokemonStatus,
       evolveEncounter,
       setTrainerBeaten,
+      addCustomLocation,
+      removeCustomLocation,
       importRunJson,
       exportActiveRunJson,
       partyCount,
@@ -739,6 +832,8 @@ export function RunProvider({ children }: RunProviderProps): ReactNode {
       setPokemonStatus,
       evolveEncounter,
       setTrainerBeaten,
+      addCustomLocation,
+      removeCustomLocation,
       importRunJson,
       exportActiveRunJson,
       partyCount,

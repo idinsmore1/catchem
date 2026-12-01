@@ -1,10 +1,11 @@
-import { useMemo, useState, type ReactElement } from "react";
-import { Check, Pencil } from "lucide-react";
+import { useMemo, useState, type FormEvent, type ReactElement } from "react";
+import { Check, Pencil, Plus, X } from "lucide-react";
 import { getNextBoss, type DerivedDexIndex } from "../data/dex";
 import type { GameBundle } from "../types/bundle";
 import {
   KNOWN_RULES,
   STARTER_LOCATION_ID,
+  type CustomLocation,
   type EncounterRecord,
   type PokemonStatus,
   type RunState,
@@ -23,13 +24,33 @@ export interface RunViewProps {
     status: PokemonStatus,
     deathNote?: string,
   ) => void;
+  onAddCustomLocation: (location: CustomLocation) => void;
+  onRemoveCustomLocation: (locationId: string) => void;
 }
 
 interface EncounterRowItem {
   locationId: string;
   locationName: string;
   isStarter: boolean;
+  hasBundleLocation: boolean;
+  isCustomAdded: boolean;
   record: EncounterRecord | undefined;
+}
+
+function makeCustomLocationId(name: string, existingIds: ReadonlySet<string>): string {
+  const baseSlug =
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "location";
+  let candidate = `custom:${baseSlug}`;
+  let suffix = 2;
+  while (existingIds.has(candidate)) {
+    candidate = `custom:${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+  return candidate;
 }
 
 function formatSpecialty(specialtyType: string | null, trainerClass: string): string {
@@ -56,12 +77,25 @@ export function RunView({
   onOpenEncounterModal,
   onUpdateRules,
   onSetPokemonStatus,
+  onAddCustomLocation,
+  onRemoveCustomLocation,
 }: RunViewProps): ReactElement {
   const [isEditingRules, setIsEditingRules] = useState(false);
   const [showAllBosses, setShowAllBosses] = useState(false);
   const [encounterFilter, setEncounterFilter] = useState<"story" | "open">("story");
+  const [isAddingLocation, setIsAddingLocation] = useState(false);
+  const [customLocationInput, setCustomLocationInput] = useState("");
+  const [addLocationError, setAddLocationError] = useState<string | null>(null);
+  const [lastAddedLocation, setLastAddedLocation] = useState<CustomLocation | null>(
+    null,
+  );
+
+  const customLocations = run.customLocations ?? [];
 
   const encounterRows = useMemo<EncounterRowItem[]>(() => {
+    const customIdSet = new Set(customLocations.map((loc) => loc.id));
+    const includedIds = new Set<string>();
+
     const hasBundleStarter = dexIndex.storyLocations.some(
       ({ id, location }) => id === "starter" && location.is_encounter_area,
     );
@@ -72,24 +106,160 @@ export function RunView({
             locationId: STARTER_LOCATION_ID,
             locationName: "Starter",
             isStarter: true,
+            hasBundleLocation: false,
+            isCustomAdded: false,
             record: run.encounters[STARTER_LOCATION_ID],
           },
         ];
+    if (!hasBundleStarter) {
+      includedIds.add(STARTER_LOCATION_ID);
+    }
 
     for (const { id, location } of dexIndex.storyLocations) {
-      if (!location.is_encounter_area) {
+      const isAdded = customIdSet.has(id);
+      const hasLoggedEncounter = id in run.encounters;
+      if (!location.is_encounter_area && !isAdded && !hasLoggedEncounter) {
         continue;
       }
+      includedIds.add(id);
       rows.push({
         locationId: id,
         locationName: location.name,
         isStarter: id === "starter",
+        hasBundleLocation: true,
+        isCustomAdded: !location.is_encounter_area && isAdded,
         record: run.encounters[id],
       });
     }
 
+    // Append any non-story bundle locations or user-defined custom locations
+    for (const customLoc of customLocations) {
+      if (includedIds.has(customLoc.id)) {
+        continue;
+      }
+      const bundleLoc = bundle.locations[customLoc.id];
+      includedIds.add(customLoc.id);
+      rows.push({
+        locationId: customLoc.id,
+        locationName: bundleLoc?.name ?? customLoc.name,
+        isStarter: false,
+        hasBundleLocation: Boolean(bundleLoc),
+        isCustomAdded: true,
+        record: run.encounters[customLoc.id],
+      });
+    }
+
+    // Also include any logged encounters on locations not otherwise listed
+    for (const [id, record] of Object.entries(run.encounters)) {
+      if (includedIds.has(id)) {
+        continue;
+      }
+      const bundleLoc = bundle.locations[id];
+      includedIds.add(id);
+      rows.push({
+        locationId: id,
+        locationName: bundleLoc?.name ?? id,
+        isStarter: id === STARTER_LOCATION_ID || id === "starter",
+        hasBundleLocation: Boolean(bundleLoc),
+        isCustomAdded: false,
+        record,
+      });
+    }
+
     return rows;
-  }, [dexIndex.storyLocations, run.encounters]);
+  }, [bundle.locations, customLocations, dexIndex.storyLocations, run.encounters]);
+
+  const availableNamedLocations = useMemo(() => {
+    const shownIds = new Set(encounterRows.map((row) => row.locationId));
+    return Object.entries(bundle.locations)
+      .filter(([id, loc]) => !loc.is_encounter_area && !shownIds.has(id))
+      .map(([id, loc]) => ({
+        id,
+        name: loc.name,
+        storyOrder: loc.story_order,
+      }))
+      .sort(
+        (a, b) =>
+          (a.storyOrder ?? 9999) - (b.storyOrder ?? 9999) ||
+          a.name.localeCompare(b.name),
+      );
+  }, [bundle.locations, encounterRows]);
+
+  const handleQuickAddNamedLocation = (location: CustomLocation): void => {
+    onAddCustomLocation(location);
+    setAddLocationError(null);
+    setLastAddedLocation(location);
+  };
+
+  const submitCustomLocation = (openModalAfter: boolean): void => {
+    const trimmed = customLocationInput.trim();
+    if (!trimmed) {
+      setAddLocationError("Enter a location name.");
+      return;
+    }
+
+    const normalized = trimmed.toLowerCase();
+
+    // If the name matches an available non-encounter bundle location (e.g. "Jubilife City"), link to it
+    const matchingAvailable = availableNamedLocations.find(
+      (loc) => loc.name.toLowerCase() === normalized,
+    );
+    if (matchingAvailable) {
+      const added: CustomLocation = {
+        id: matchingAvailable.id,
+        name: matchingAvailable.name,
+      };
+      onAddCustomLocation(added);
+      setCustomLocationInput("");
+      setAddLocationError(null);
+      if (openModalAfter) {
+        setLastAddedLocation(null);
+        setIsAddingLocation(false);
+        onOpenEncounterModal(added.id);
+      } else {
+        setLastAddedLocation(added);
+      }
+      return;
+    }
+
+    // Prevent exact duplicate names already in the encounters table
+    const duplicateRow = encounterRows.find(
+      (row) => row.locationName.toLowerCase() === normalized,
+    );
+    if (duplicateRow) {
+      setAddLocationError(
+        `"${duplicateRow.locationName}" is already in the table. Use a distinct name like "${duplicateRow.locationName} (Egg)" for a separate encounter.`,
+      );
+      return;
+    }
+
+    const existingIds = new Set<string>([
+      ...Object.keys(bundle.locations),
+      ...encounterRows.map((row) => row.locationId),
+      ...customLocations.map((loc) => loc.id),
+    ]);
+    const added: CustomLocation = {
+      id: makeCustomLocationId(trimmed, existingIds),
+      name: trimmed,
+    };
+    onAddCustomLocation(added);
+    setCustomLocationInput("");
+    setAddLocationError(null);
+    if (openModalAfter) {
+      setLastAddedLocation(null);
+      setIsAddingLocation(false);
+      onOpenEncounterModal(added.id);
+    } else {
+      setLastAddedLocation(added);
+    }
+  };
+
+  const handleCustomLocationFormSubmit = (
+    event: FormEvent<HTMLFormElement>,
+  ): void => {
+    event.preventDefault();
+    submitCustomLocation(false);
+  };
 
   const { aliveCount, deadCount, openCount } = useMemo(() => {
     let alive = 0;
@@ -314,35 +484,165 @@ export function RunView({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900">Encounters</h2>
 
-          <div
-            className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-            role="group"
-            aria-label="Encounter filter"
-          >
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setEncounterFilter("story")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                encounterFilter === "story"
-                  ? "bg-[#161e2e] text-white"
-                  : "text-slate-600 hover:text-slate-900"
+              onClick={() => {
+                setIsAddingLocation((prev) => !prev);
+                setAddLocationError(null);
+              }}
+              className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                isAddingLocation
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
-              Story order
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add location
             </button>
-            <button
-              type="button"
-              onClick={() => setEncounterFilter("open")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                encounterFilter === "open"
-                  ? "bg-[#161e2e] text-white"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+
+            <div
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+              role="group"
+              aria-label="Encounter filter"
             >
-              Open only
-            </button>
+              <button
+                type="button"
+                onClick={() => setEncounterFilter("story")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  encounterFilter === "story"
+                    ? "bg-[#161e2e] text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Story order
+              </button>
+              <button
+                type="button"
+                onClick={() => setEncounterFilter("open")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  encounterFilter === "open"
+                    ? "bg-[#161e2e] text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Open only
+              </button>
+            </div>
           </div>
         </div>
+
+        {isAddingLocation && (
+          <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-xs font-semibold text-slate-900">
+                  Add encounter location
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Add a town or custom named area for unique encounters such as egg hatches or gifts.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingLocation(false);
+                  setAddLocationError(null);
+                  setLastAddedLocation(null);
+                }}
+                className="rounded-md p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-600"
+                aria-label="Close add location panel"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {availableNamedLocations.length > 0 && (
+              <div className="mt-3">
+                <span className="block text-[11px] font-medium text-slate-600">
+                  Named towns &amp; cities in {bundle.meta.name}
+                </span>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {availableNamedLocations.map((loc) => (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      onClick={() =>
+                        handleQuickAddNamedLocation({
+                          id: loc.id,
+                          name: loc.name,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800"
+                    >
+                      <Plus className="h-3 w-3 text-indigo-600" aria-hidden="true" />
+                      {loc.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleCustomLocationFormSubmit}
+              className="mt-3 flex flex-wrap items-center gap-2"
+            >
+              <label htmlFor="custom-location-name" className="sr-only">
+                Custom location name
+              </label>
+              <input
+                id="custom-location-name"
+                type="text"
+                value={customLocationInput}
+                onChange={(event) => {
+                  setCustomLocationInput(event.target.value);
+                  if (addLocationError) setAddLocationError(null);
+                }}
+                placeholder="Or enter any location (e.g. Jubilife City, Solaceon Town, Hearthome City (Egg))..."
+                className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => submitCustomLocation(true)}
+                className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-800"
+              >
+                Add &amp; log
+              </button>
+            </form>
+
+            {addLocationError && (
+              <p className="mt-2 text-xs font-medium text-rose-600">
+                {addLocationError}
+              </p>
+            )}
+
+            {lastAddedLocation && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs text-emerald-900">
+                <span>
+                  Added <span className="font-semibold">{lastAddedLocation.name}</span> to your encounters table.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = lastAddedLocation.id;
+                    setLastAddedLocation(null);
+                    setIsAddingLocation(false);
+                    onOpenEncounterModal(targetId);
+                  }}
+                  className="font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-900"
+                >
+                  Log encounter now
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
@@ -377,20 +677,32 @@ export function RunView({
                   return (
                     <tr key={row.locationId} className="align-middle">
                       <td className="py-3 pr-4 whitespace-nowrap">
-                        {row.isStarter ? (
-                          <span className="font-medium text-slate-900">
-                            {row.locationName}
+                        {row.isStarter || !row.hasBundleLocation ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-900">
+                            <span>{row.locationName}</span>
+                            {row.isCustomAdded && (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                Custom
+                              </span>
+                            )}
                           </span>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenTab("location", row.locationId, row.locationName)
-                            }
-                            className="font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                          >
-                            {row.locationName}
-                          </button>
+                          <span className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenTab("location", row.locationId, row.locationName)
+                              }
+                              className="font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              {row.locationName}
+                            </button>
+                            {row.isCustomAdded && (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                Added
+                              </span>
+                            )}
+                          </span>
                         )}
                       </td>
 
@@ -430,13 +742,27 @@ export function RunView({
 
                       <td className="py-3">
                         {!record ? (
-                          <button
-                            type="button"
-                            onClick={() => onOpenEncounterModal(row.locationId)}
-                            className="inline-flex items-center rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                          >
-                            Log encounter
-                          </button>
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onOpenEncounterModal(row.locationId)}
+                              className="inline-flex items-center rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              Log encounter
+                            </button>
+                            {row.isCustomAdded && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveCustomLocation(row.locationId)}
+                                title={`Remove ${row.locationName} from encounters table`}
+                                aria-label={`Remove ${row.locationName}`}
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                              >
+                                <X className="h-3 w-3" aria-hidden="true" />
+                                Remove
+                              </button>
+                            )}
+                          </div>
                         ) : record.outcome === "caught" ? (
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             {record.status === "dead" ? (

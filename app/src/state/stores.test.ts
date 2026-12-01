@@ -138,6 +138,53 @@ describe("runReducer", () => {
     expect(state.runs).toHaveLength(0);
     expect(state.activeRunId).toBeNull();
   });
+
+  it("adds, deduplicates, and removes custom encounter locations", () => {
+    const run1 = createNewRun("platinum", "Egg Clause Run", [
+      "first-encounter",
+      "egg-hatch-clause",
+    ]);
+
+    let state = runReducer(EMPTY_RUNS, { type: "CREATE_RUN", run: run1 });
+    state = runReducer(state, {
+      type: "ADD_CUSTOM_LOCATION",
+      location: { id: "jubilife-city", name: "Jubilife City" },
+    });
+    state = runReducer(state, {
+      type: "ADD_CUSTOM_LOCATION",
+      location: { id: "custom:hearthome-city-egg", name: "  Hearthome City (Egg)  " },
+    });
+    // Duplicate id should be ignored
+    state = runReducer(state, {
+      type: "ADD_CUSTOM_LOCATION",
+      location: { id: "jubilife-city", name: "Jubilife City" },
+    });
+
+    const afterAdd = state.runs.find((r) => r.id === run1.id)!;
+    expect(afterAdd.customLocations).toEqual([
+      { id: "jubilife-city", name: "Jubilife City" },
+      { id: "custom:hearthome-city-egg", name: "Hearthome City (Egg)" },
+    ]);
+
+    // Logging an encounter on the added location works independently
+    state = runReducer(state, {
+      type: "UPSERT_ENCOUNTER",
+      record: makeEncounter("jubilife-city", "happiny", "box"),
+    });
+    expect(
+      state.runs.find((r) => r.id === run1.id)!.encounters["jubilife-city"]
+        .pokemonSlug,
+    ).toBe("happiny");
+
+    // Removing the unlogged custom location leaves Jubilife City intact
+    state = runReducer(state, {
+      type: "REMOVE_CUSTOM_LOCATION",
+      locationId: "custom:hearthome-city-egg",
+    });
+    expect(state.runs.find((r) => r.id === run1.id)!.customLocations).toEqual([
+      { id: "jubilife-city", name: "Jubilife City" },
+    ]);
+  });
 });
 
 describe("exportRunToJson and parseImportedRunJson", () => {
@@ -155,6 +202,10 @@ describe("exportRunToJson and parseImportedRunJson", () => {
       beaten: true,
       notes: "Clean sweep",
     };
+    baseRun.customLocations = [
+      { id: "jubilife-city", name: "Jubilife City" },
+      { id: "custom:solaceon-egg", name: "Solaceon Town (Egg)" },
+    ];
 
     const json = exportRunToJson(baseRun);
     const parsed = parseImportedRunJson(json);
@@ -168,6 +219,7 @@ describe("exportRunToJson and parseImportedRunJson", () => {
     expect(parsed.run.rules).toEqual(baseRun.rules);
     expect(parsed.run.encounters).toEqual(baseRun.encounters);
     expect(parsed.run.beatenTrainers).toEqual(baseRun.beatenTrainers);
+    expect(parsed.run.customLocations).toEqual(baseRun.customLocations);
   });
 
   it("rejects malformed JSON or missing required fields", () => {

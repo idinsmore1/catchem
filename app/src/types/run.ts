@@ -32,6 +32,11 @@ export interface TrainerProgress {
   notes?: string;
 }
 
+export interface CustomLocation {
+  id: string;
+  name: string;
+}
+
 export interface RunState {
   id: string;
   name: string;
@@ -40,6 +45,8 @@ export interface RunState {
   rules: string[];
   encounters: Record<string, EncounterRecord>;
   beatenTrainers: Record<string, TrainerProgress>;
+  /** Extra user-added encounter locations (e.g. towns for egg hatches or custom areas). */
+  customLocations?: CustomLocation[];
 }
 
 export interface PersistedRunsV1 {
@@ -102,5 +109,9 @@ export const KNOWN_RULES: Record<string, { label: string; description: string }>
   "no-items-in-battle": {
     label: "No items in battle",
     description: "No healing items from the bag during trainer battles.",
+  },
+  "egg-hatch-clause": {
+    label: "Egg hatch locations",
+    description: "Eggs hatched in a unique named location count as that location's encounter.",
   },
 };

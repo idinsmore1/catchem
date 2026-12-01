@@ -5,6 +5,7 @@ import {
   formatGrowthRate,
   formatMethodName,
   formatStatName,
+  getLocationDisplayName,
   type DerivedDexIndex,
 } from "../data/dex";
 import { calculateActualStats } from "../data/stats";
@@ -597,11 +598,14 @@ export function PokemonView({
                 const levelPart =
                   runEncounter.level !== null ? `, Lv. ${runEncounter.level}` : "";
                 const statusPart = formatRunStatusLabel(runEncounter.status);
-                const isStarter = runEncounter.locationId === STARTER_LOCATION_ID;
-                const caughtLocationName = isStarter
-                  ? "Starter"
-                  : (bundle.locations[runEncounter.locationId]?.name ??
-                    runEncounter.locationId);
+  const isStarter =
+                  runEncounter.locationId === STARTER_LOCATION_ID ||
+                  runEncounter.locationId === "starter";
+                const caughtLocationName = getLocationDisplayName(
+                  bundle,
+                  run,
+                  runEncounter.locationId,
+                );
 
                 const caughtAbility = runEncounter.ability
                   ? (bundle.abilities[runEncounter.ability]?.name ??
@@ -646,7 +650,7 @@ export function PokemonView({
                         <p className="mt-0.5 text-xs text-slate-500">
                           {isStarter ? (
                             "Starter Pokémon"
-                          ) : (
+                          ) : runEncounter.locationId in bundle.locations ? (
                             <>
                               Caught on{" "}
                               <button
@@ -662,6 +666,13 @@ export function PokemonView({
                               >
                                 {caughtLocationName}
                               </button>
+                            </>
+                          ) : (
+                            <>
+                              Met at{" "}
+                              <span className="font-medium text-slate-700">
+                                {caughtLocationName}
+                              </span>
                             </>
                           )}
                         </p>

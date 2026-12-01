@@ -8,7 +8,11 @@ import {
 } from "react";
 import { Search, Trash2, X } from "lucide-react";
 import { PokemonBoxIcon } from "./PokemonSprite";
-import { findDupeEncounter, type DerivedDexIndex } from "../data/dex";
+import {
+  findDupeEncounter,
+  getLocationDisplayName,
+  type DerivedDexIndex,
+} from "../data/dex";
 import { getPokemonSpriteUrls } from "../data/sprites";
 import type { GameBundle, PokemonEntry } from "../types/bundle";
 import {
@@ -100,9 +104,7 @@ export function EncounterModal({
     locationId === STARTER_LOCATION_ID
       ? (bundle.locations["starter"] ?? null)
       : (bundle.locations[locationId] ?? null);
-  const locationName = isStarterSlot
-    ? "Starter"
-    : (location?.name ?? locationId);
+  const locationName = getLocationDisplayName(bundle, run, locationId);
 
   const otherEncounters = useMemo(() => {
     const filtered: Record<string, EncounterRecord> = {};

@@ -627,6 +627,29 @@ export function formatTrainerDisplayName(
 }
 
 /**
+ * Resolve a human-readable location name for any encounter `locationId`,
+ * checking starter slots, `bundle.locations`, and user-added `run.customLocations`.
+ */
+export function getLocationDisplayName(
+  bundle: GameBundle,
+  run: Pick<RunState, "customLocations">,
+  locationId: string,
+): string {
+  if (locationId === STARTER_LOCATION_ID || locationId === "starter") {
+    return "Starter";
+  }
+  const bundleLoc = bundle.locations[locationId];
+  if (bundleLoc) {
+    return bundleLoc.name;
+  }
+  const customLoc = run.customLocations?.find((loc) => loc.id === locationId);
+  if (customLoc) {
+    return customLoc.name;
+  }
+  return locationId;
+}
+
+/**
  * Format an encounter method slug into a human-readable label.
  */
 export function formatMethodName(method: string): string {
