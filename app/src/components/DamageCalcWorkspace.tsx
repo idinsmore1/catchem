@@ -32,7 +32,11 @@ import {
   type CalcWeather,
   type MoveCalcResult,
 } from "../data/calc";
-import { getNextBoss, type DerivedDexIndex } from "../data/dex";
+import {
+  formatTrainerDisplayName,
+  getNextBoss,
+  type DerivedDexIndex,
+} from "../data/dex";
 import {
   getTotalEvs,
   MAX_IV_SPREAD,
@@ -1631,6 +1635,7 @@ export function DamageCalcWorkspace({
                   <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
                     {validQueueIds.map((id) => {
                       const trainer = bundle.trainers[id];
+                      const trainerLabel = formatTrainerDisplayName(trainer);
                       const isCurrent = id === effectiveTrainerId;
                       const isBeaten = Boolean(run.beatenTrainers[id]?.beaten);
 
@@ -1639,7 +1644,7 @@ export function DamageCalcWorkspace({
                           key={id}
                           type="button"
                           onClick={() => handleSelectTrainer(id)}
-                          title={`${trainer.trainer_class} ${trainer.name} (${trainer.party.length} Pokémon)`}
+                          title={`${trainerLabel} (${trainer.party.length} Pokémon)`}
                           className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition ${
                             isCurrent
                               ? "border-indigo-500 bg-indigo-50 font-semibold text-indigo-800 shadow-2xs ring-1 ring-indigo-200"
@@ -1654,8 +1659,8 @@ export function DamageCalcWorkspace({
                               aria-hidden="true"
                             />
                           )}
-                          <span className="max-w-[140px] truncate">
-                            {trainer.name}
+                          <span className="max-w-[160px] truncate">
+                            {trainerLabel}
                           </span>
                         </button>
                       );

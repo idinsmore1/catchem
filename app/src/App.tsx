@@ -12,6 +12,7 @@ import { TabBar } from "./components/TabBar";
 import { TopBar, type WorkspaceMode } from "./components/TopBar";
 import {
   buildDerivedDexIndex,
+  formatTrainerDisplayName,
   getActiveLevelCap,
   getBadgesEarned,
   getNextBoss,
@@ -42,7 +43,9 @@ function resolveEntityLabel(bundle: GameBundle, kind: TabKind, slug: string): st
     case "location":
       return bundle.locations[slug]?.name ?? null;
     case "trainer":
-      return bundle.trainers[slug]?.name ?? null;
+      return bundle.trainers[slug]
+        ? formatTrainerDisplayName(bundle.trainers[slug])
+        : null;
     case "move":
       return bundle.moves[slug]?.name ?? null;
     case "type":

@@ -7,6 +7,7 @@ import {
   buildDerivedDexIndex,
   filterTrainersForStarter,
   findDupeEncounter,
+  formatTrainerDisplayName,
   getBadgesEarned,
   getGameStarterSlugs,
   getNextBoss,
@@ -150,5 +151,20 @@ describe("starter-dependent rival trainer filtering", () => {
     expect(withInfernape).not.toContain("rival-2-piplup-r203");
     expect(withInfernape).not.toContain("rival-2-turtwig-r203");
     expect(withInfernape.length).toBe(route203Trainers.length - 2);
+  });
+
+  it("formats clean trainer display names with trainer class and without starter qualifiers", () => {
+    expect(
+      formatTrainerDisplayName(platinumBundle.trainers["rival-2-chimchar-r203"]),
+    ).toBe("Rival");
+    expect(
+      formatTrainerDisplayName({ name: "Michael", trainer_class: "Youngster" }),
+    ).toBe("Youngster Michael");
+    expect(
+      formatTrainerDisplayName({ name: "Kaitlin", trainer_class: "Lass" }),
+    ).toBe("Lass Kaitlin");
+    expect(
+      formatTrainerDisplayName({ name: "Galactic Grunt 1", trainer_class: "Galactic Grunt" }),
+    ).toBe("Galactic Grunt 1");
   });
 });

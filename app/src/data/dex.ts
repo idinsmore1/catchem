@@ -604,6 +604,29 @@ export function filterTrainersForStarter(
 }
 
 /**
+ * Format a trainer's clean player-facing display name:
+ * - Strips parenthetical starter/location qualifiers like "(Chimchar, R203)"
+ * - Simplifies numbered rival labels like "Rival 2" to "Rival"
+ * - Prepends `trainer_class` when not already present (e.g. "Youngster Michael", "Lass Kaitlin")
+ */
+export function formatTrainerDisplayName(
+  trainer: Pick<TrainerEntry, "name" | "trainer_class">,
+): string {
+  let cleaned = trainer.name.replace(/\s*\([^)]*\)/g, "").trim();
+  if (/^rival\s+\d+$/i.test(cleaned)) {
+    cleaned = "Rival";
+  }
+  const cls = trainer.trainer_class.trim();
+  if (!cls) {
+    return cleaned || trainer.name;
+  }
+  if (cleaned.toLowerCase().startsWith(cls.toLowerCase())) {
+    return cleaned;
+  }
+  return cleaned ? `${cls} ${cleaned}` : cls;
+}
+
+/**
  * Format an encounter method slug into a human-readable label.
  */
 export function formatMethodName(method: string): string {

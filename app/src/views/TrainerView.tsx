@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { PokemonSprite } from "../components/PokemonSprite";
 import { CategoryBadge, TypeBadge } from "../components/TypeBadge";
-import { formatStatName, getNextBoss } from "../data/dex";
+import { formatStatName, formatTrainerDisplayName, getNextBoss } from "../data/dex";
 import type { DerivedDexIndex } from "../data/dex";
 import type {
   BattleFormat,
@@ -324,6 +324,8 @@ export function TrainerView({
       formatSlugLabel(trainer.specialty_type))
     : null;
 
+  const displayName = formatTrainerDisplayName(trainer);
+
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       {/* Header Card */}
@@ -351,7 +353,7 @@ export function TrainerView({
             </div>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-              {trainer.name}
+              {displayName}
             </h1>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -400,7 +402,7 @@ export function TrainerView({
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <Calculator className="h-4 w-4 text-indigo-600" />
-                <span>Calc vs {trainer.name}</span>
+                <span>Calc vs {displayName}</span>
               </button>
             )}
 

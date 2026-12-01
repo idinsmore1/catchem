@@ -4,6 +4,7 @@ import {
   filterTrainersForStarter,
   findDupeEncounter,
   formatMethodName,
+  formatTrainerDisplayName,
   type DerivedDexIndex,
 } from "../data/dex";
 import type { GameBundle, NearbyLocation } from "../types/bundle";
@@ -475,17 +476,19 @@ export function LocationView({
                     })
                     .join(", ");
 
+                  const trainerLabel = formatTrainerDisplayName(trainer);
+
                   return (
                     <tr key={trainerId} className="align-middle">
                       <td className="py-3 pr-4 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() =>
-                            onOpenTab("trainer", trainerId, trainer.name)
+                            onOpenTab("trainer", trainerId, trainerLabel)
                           }
                           className="font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         >
-                          {trainer.name}
+                          {trainerLabel}
                         </button>
                       </td>
                       <td className="py-3 pr-4 text-slate-700">
