@@ -17,6 +17,7 @@ import {
   getBadgesEarned,
   getNextBoss,
 } from "./data/dex";
+import { buildFeedbackIssueUrl } from "./data/feedback";
 import { fetchGameBundle, fetchGameCatalog } from "./data/loader";
 import { buildOmnisearchIndex } from "./data/search";
 import { RunProvider, useRunStore } from "./state/runStore";
@@ -113,6 +114,44 @@ function WorkspaceShell({
   const levelCap = useMemo(
     () => getActiveLevelCap(dexIndex, activeRun.beatenTrainers),
     [dexIndex, activeRun.beatenTrainers],
+  );
+
+  const { partyCount, caughtCount } = useMemo(() => {
+    let party = 0;
+    let caught = 0;
+    for (const rec of Object.values(activeRun.encounters)) {
+      if (rec.outcome === "caught" && rec.pokemonSlug) {
+        caught += 1;
+        if (rec.status === "party") {
+          party += 1;
+        }
+      }
+    }
+    return { partyCount: party, caughtCount: caught };
+  }, [activeRun.encounters]);
+
+  const feedbackUrl = useMemo(
+    () =>
+      buildFeedbackIssueUrl({
+        gameId: bundle.meta.id,
+        gameName: bundle.meta.name,
+        workspaceMode,
+        activeTab,
+        badgesEarned,
+        totalBadges,
+        partyCount,
+        caughtCount,
+      }),
+    [
+      bundle.meta.id,
+      bundle.meta.name,
+      workspaceMode,
+      activeTab,
+      badgesEarned,
+      totalBadges,
+      partyCount,
+      caughtCount,
+    ],
   );
 
   // Global keyboard shortcuts: Cmd+Shift+C / Ctrl+Shift+C toggles Calc mode; Cmd+K / Ctrl+K or '/' opens Omnisearch
@@ -324,6 +363,7 @@ function WorkspaceShell({
         totalBadges={totalBadges}
         levelCap={levelCap}
         workspaceMode={workspaceMode}
+        feedbackUrl={feedbackUrl}
         onChangeWorkspaceMode={setWorkspaceMode}
         onOpenSearch={() => setIsSearchOpen(true)}
         onSelectRun={selectRun}

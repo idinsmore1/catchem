@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Calculator, Check, ChevronDown, Plus, Search } from "lucide-react";
+import {
+  Calculator,
+  Check,
+  ChevronDown,
+  MessageSquarePlus,
+  Plus,
+  Search,
+} from "lucide-react";
 import type { RunState } from "../types/run";
 
 export type WorkspaceMode = "tracker" | "calc";
@@ -12,6 +19,7 @@ export interface TopBarProps {
   totalBadges: number;
   levelCap: number | null;
   workspaceMode: WorkspaceMode;
+  feedbackUrl: string;
   onChangeWorkspaceMode: (mode: WorkspaceMode) => void;
   onOpenSearch: () => void;
   onSelectRun: (runId: string) => void;
@@ -29,6 +37,7 @@ export function TopBar({
   totalBadges,
   levelCap,
   workspaceMode,
+  feedbackUrl,
   onChangeWorkspaceMode,
   onOpenSearch,
   onSelectRun,
@@ -205,30 +214,46 @@ export function TopBar({
           </button>
         </div>
 
-        {/* Right: Run Stats */}
-        <div className="hidden shrink-0 items-center gap-4 text-xs text-slate-300 md:flex">
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-400">Badges</span>
-            <span className="font-semibold text-white tabular-nums">
-              {badgesEarned}
-            </span>
-            <span className="text-slate-400">of</span>
-            <span className="font-semibold text-white tabular-nums">
-              {totalBadges}
-            </span>
+        {/* Right: Run Stats & Beta Feedback */}
+        <div className="flex shrink-0 items-center gap-3 text-xs text-slate-300">
+          <div className="hidden items-center gap-4 md:flex">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">Badges</span>
+              <span className="font-semibold text-white tabular-nums">
+                {badgesEarned}
+              </span>
+              <span className="text-slate-400">of</span>
+              <span className="font-semibold text-white tabular-nums">
+                {totalBadges}
+              </span>
+            </div>
+
+            {levelCap !== null && (
+              <>
+                <span className="h-3.5 w-px bg-slate-700" />
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-400">Level cap</span>
+                  <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 font-semibold text-indigo-200 ring-1 ring-indigo-400/30 tabular-nums">
+                    {levelCap}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
-          {levelCap !== null && (
-            <>
-              <span className="h-3.5 w-px bg-slate-700" />
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-400">Level cap</span>
-                <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 font-semibold text-indigo-200 ring-1 ring-indigo-400/30 tabular-nums">
-                  {levelCap}
-                </span>
-              </div>
-            </>
-          )}
+          <span className="hidden h-3.5 w-px bg-slate-700 md:inline-block" />
+
+          <a
+            href={feedbackUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Report a bug or share beta feedback on GitHub"
+            aria-label="Send beta feedback on GitHub"
+            className="inline-flex items-center gap-1.5 rounded-md bg-slate-800/90 px-2 py-1.5 text-xs font-medium text-slate-200 ring-1 ring-slate-700 transition hover:bg-slate-700/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 lg:px-2.5"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+            <span className="hidden lg:inline">Feedback</span>
+          </a>
         </div>
       </div>
     </header>
