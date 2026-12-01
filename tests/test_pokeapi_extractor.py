@@ -150,3 +150,61 @@ def test_alternate_forms_gen4_and_gen7() -> None:
     assert mega_char_x.is_mega is True
     assert mega_char_x.types == ["fire", "dragon"]
     assert "charizard-mega-x" in usum.pokemon["charizard"].other_forms
+
+
+def test_platinum_route_204_sub_areas_and_condition_normalization() -> None:
+    platinum = extract_game_data(
+        CSV_DIR,
+        PokeApiBindingToml(
+            version="platinum",
+            version_group="platinum",
+            generation=4,
+            region="sinnoh",
+            pokedex="extended-sinnoh",
+        ),
+    )
+
+    # Single-area route stays flat in `encounters` with empty `areas`
+    r203 = platinum.locations["sinnoh-route-203"]
+    assert r203.areas == []
+    assert "grass" in r203.encounters
+
+    # Multi-area Route 204 preserves South and North separately without summing rates
+    r204 = platinum.locations["sinnoh-route-204"]
+    assert r204.encounters == {}
+    assert [a.id for a in r204.areas] == [
+        "south-towards-jubilife-city",
+        "north-towards-floaroma-town",
+    ]
+
+    south, north = r204.areas
+    assert south.name == "South, towards Jubilife City"
+    assert north.name == "North, towards Floaroma Town"
+
+    # South grass: Starly/Bidoof 25% normal (no slot2-none fragmentation), no Sunkern
+    south_grass = {(e.pokemon_id, tuple(e.conditions)): e for e in south.encounters["grass"]}
+    assert south_grass[("starly", ())].rate == 25
+    assert south_grass[("starly", ())].min_level == 4
+    assert south_grass[("starly", ())].max_level == 6
+    assert south_grass[("bidoof", ())].rate == 25
+    assert south_grass[("budew", ())].rate == 15
+    assert south_grass[("budew", ("time-day",))].rate == 10
+    assert south_grass[("shinx", ())].rate == 15
+    assert all(e.pokemon_id != "sunkern" for e in south.encounters["grass"])
+    assert all("slot2-none" not in e.conditions for e in south.encounters["grass"])
+
+    # North grass: higher levels (Lv 8-11), Sunkern 22% Poké Radar, no radar-off/slot2-none
+    north_grass = {(e.pokemon_id, tuple(e.conditions)): e for e in north.encounters["grass"]}
+    assert north_grass[("starly", ())].rate == 25
+    assert north_grass[("starly", ())].min_level == 9
+    assert north_grass[("starly", ())].max_level == 11
+    assert north_grass[("sunkern", ("radar-on",))].rate == 22
+    assert all("radar-off" not in e.conditions for e in north.encounters["grass"])
+    assert all("slot2-none" not in e.conditions for e in north.encounters["grass"])
+
+    # Water methods in each area sum cleanly to 100% (not doubled across South + North)
+    for area in (south, north):
+        assert sum(e.rate for e in area.encounters["surf"]) == 100
+        assert sum(e.rate for e in area.encounters["old-rod"]) == 100
+        assert sum(e.rate for e in area.encounters["good-rod"]) == 100
+        assert sum(e.rate for e in area.encounters["super-rod"]) == 100

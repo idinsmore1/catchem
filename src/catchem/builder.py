@@ -156,6 +156,7 @@ def _apply_location_patch(
             ),
             nearby=list(patch.nearby) if patch.nearby is not None else [],
             encounters=dict(patch.encounters) if patch.encounters is not None else {},
+            areas=list(patch.areas) if patch.areas is not None else [],
             trainer_ids=list(patch.trainer_ids) if patch.trainer_ids is not None else [],
         )
 
@@ -166,11 +167,16 @@ def _apply_location_patch(
         "is_encounter_area",
         "nearby",
         "encounters",
+        "areas",
         "trainer_ids",
     ):
         val = getattr(patch, field)
         if val is not None:
             data[field] = val
+    if patch.encounters is not None and patch.areas is None:
+        data["areas"] = []
+    elif patch.areas is not None and patch.encounters is None:
+        data["encounters"] = {}
     return LocationEntry.model_validate(data)
 
 
@@ -238,6 +244,14 @@ def validate_bundle_integrity(bundle: GameBundle) -> None:
                         f"Location '{loc_id}' encounter ({method}) references unknown "
                         f"pokemon '{enc.pokemon_id}'"
                     )
+        for area in loc.areas:
+            for method, entries in area.encounters.items():
+                for enc in entries:
+                    if enc.pokemon_id not in valid_pokemon:
+                        errors.append(
+                            f"Location '{loc_id}' area '{area.id}' encounter ({method}) "
+                            f"references unknown pokemon '{enc.pokemon_id}'"
+                        )
         for tid in loc.trainer_ids:
             if tid not in valid_trainers:
                 errors.append(f"Location '{loc_id}' references unknown trainer '{tid}'")
