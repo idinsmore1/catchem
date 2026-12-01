@@ -5,6 +5,13 @@ name = "Starter"
 story_order = 1
 is_encounter_area = true
 
+[starter.encounters]
+gift = [
+  { pokemon_id = "turtwig", min_level = 5, max_level = 5, rate = 100 },
+  { pokemon_id = "chimchar", min_level = 5, max_level = 5, rate = 100 },
+  { pokemon_id = "piplup", min_level = 5, max_level = 5, rate = 100 },
+]
+
 [twinleaf-town]
 story_order = 2
 nearby = [{ location_id = "sinnoh-route-201", direction = "North" }]

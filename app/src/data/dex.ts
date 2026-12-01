@@ -4,7 +4,12 @@ import type {
   LocationEntry,
   TrainerEntry,
 } from "../types/bundle";
-import type { EncounterRecord, TrainerProgress } from "../types/run";
+import type {
+  EncounterRecord,
+  RunState,
+  TrainerProgress,
+} from "../types/run";
+import { STARTER_LOCATION_ID } from "../types/run";
 
 export interface PokemonLocationAppearance {
   locationId: string;
@@ -497,6 +502,105 @@ export function findDupeEncounter(
     }
   }
   return null;
+}
+
+/**
+ * Return the base starter Pokémon slugs defined for this game (from `bundle.locations.starter.encounters`).
+ */
+export function getGameStarterSlugs(bundle: GameBundle): string[] {
+  const starterLoc = bundle.locations["starter"];
+  if (!starterLoc) {
+    return [];
+  }
+  const slugs = new Set<string>();
+  for (const entries of Object.values(starterLoc.encounters)) {
+    for (const entry of entries) {
+      slugs.add(entry.pokemon_id);
+    }
+  }
+  return Array.from(slugs);
+}
+
+/**
+ * Resolve the evolutionary family root slug of the player's logged starter in `run`, or `null` if not logged yet.
+ */
+export function getRunStarterRootSlug(
+  index: DerivedDexIndex,
+  run: Pick<RunState, "encounters">,
+): string | null {
+  const rec =
+    run.encounters["starter"] ?? run.encounters[STARTER_LOCATION_ID] ?? null;
+  if (!rec || rec.outcome !== "caught" || !rec.pokemonSlug) {
+    return null;
+  }
+  return index.familyRootByPokemon[rec.pokemonSlug] ?? rec.pokemonSlug;
+}
+
+/**
+ * Detect whether a trainer entry is a starter-dependent rival variant (e.g. `2 (Chimchar, R203)`).
+ * Returns the player-starter root slug this trainer corresponds to, or `null` if starter-independent.
+ */
+export function getTrainerStarterVariant(
+  trainerId: string,
+  trainer: TrainerEntry,
+  bundle: GameBundle,
+): string | null {
+  const starterSlugs = getGameStarterSlugs(bundle);
+  if (starterSlugs.length === 0) {
+    return null;
+  }
+
+  // Match parenthetical starter label in trainer name, e.g. "(Chimchar, R203)" or "(Piplup)"
+  const parenMatches = trainer.name.match(/\(([^)]+)\)/g);
+  if (parenMatches) {
+    for (const rawParen of parenMatches) {
+      const tokens = rawParen
+        .slice(1, -1)
+        .toLowerCase()
+        .split(/[\s,/]+/)
+        .filter(Boolean);
+      for (const starter of starterSlugs) {
+        if (tokens.includes(starter)) {
+          return starter;
+        }
+      }
+    }
+  }
+
+  // Fallback: match slug segment in trainer ID (e.g. `rival-2-chimchar-r203`)
+  const idParts = trainerId.toLowerCase().split("-");
+  if (idParts.includes("rival")) {
+    for (const starter of starterSlugs) {
+      if (idParts.includes(starter)) {
+        return starter;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Filter a list of trainer IDs using the player's logged starter so starter-dependent rival variants
+ * are not duplicated on a route or in the Damage Calculator route queue.
+ * If no starter has been logged yet, all trainers are preserved.
+ */
+export function filterTrainersForStarter(
+  bundle: GameBundle,
+  index: DerivedDexIndex,
+  run: Pick<RunState, "encounters">,
+  trainerIds: string[],
+): string[] {
+  const starterRoot = getRunStarterRootSlug(index, run);
+  if (!starterRoot) {
+    return trainerIds;
+  }
+  return trainerIds.filter((tid) => {
+    const trainer = bundle.trainers[tid];
+    if (!trainer) return false;
+    const variant = getTrainerStarterVariant(tid, trainer, bundle);
+    return variant === null || variant === starterRoot;
+  });
 }
 
 /**

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactElement } from "react";
-import { Check, Pencil } from "lucide-react";
+import { Calculator, Check, Pencil } from "lucide-react";
 import {
+  filterTrainersForStarter,
   findDupeEncounter,
   formatMethodName,
   type DerivedDexIndex,
@@ -16,6 +17,11 @@ export interface LocationViewProps {
   onOpenTab: (kind: TabKind, slug: string, label: string) => void;
   onOpenEncounterModal: (locationId: string) => void;
   onToggleTrainerBeaten: (trainerId: string, beaten: boolean) => void;
+  onOpenCalcForRoute?: (
+    locationName: string,
+    trainerIds: string[],
+    startTrainerId?: string,
+  ) => void;
 }
 
 interface AggregatedWildSlot {
@@ -60,6 +66,7 @@ export function LocationView({
   onOpenTab,
   onOpenEncounterModal,
   onToggleTrainerBeaten,
+  onOpenCalcForRoute,
 }: LocationViewProps): ReactElement {
   const location = bundle.locations[locationId];
 
@@ -168,7 +175,14 @@ export function LocationView({
       : undefined;
   const dupesClauseActive = run.rules.includes("dupes-clause");
 
-  const trainers = location.trainer_ids
+  const visibleTrainerIds = filterTrainersForStarter(
+    bundle,
+    dexIndex,
+    run,
+    location.trainer_ids,
+  );
+
+  const trainers = visibleTrainerIds
     .map((trainerId) => {
       const trainer = bundle.trainers[trainerId];
       return trainer ? { id: trainerId, trainer } : null;
@@ -419,7 +433,26 @@ export function LocationView({
       {/* Trainers card */}
       {trainers.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3 text-base font-bold text-slate-900">Trainers</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-slate-900">Trainers</h2>
+            {onOpenCalcForRoute && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenCalcForRoute(location.name, visibleTrainerIds)
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <Calculator
+                  className="h-3.5 w-3.5 text-indigo-600"
+                  aria-hidden="true"
+                />
+                <span>
+                  Calc route trainers ({visibleTrainerIds.length})
+                </span>
+              </button>
+            )}
+          </div>
 
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
@@ -459,25 +492,51 @@ export function LocationView({
                         {teamSummary || "—"}
                       </td>
                       <td className="py-3 whitespace-nowrap">
-                        {isBeaten ? (
-                          <button
-                            type="button"
-                            onClick={() => onToggleTrainerBeaten(trainerId, false)}
-                            title="Click to mark as unbeaten"
-                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
-                          >
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                            Beaten
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onToggleTrainerBeaten(trainerId, true)}
-                            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                          >
-                            Mark as beaten
-                          </button>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {isBeaten ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onToggleTrainerBeaten(trainerId, false)
+                              }
+                              title="Click to mark as unbeaten"
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              Beaten
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onToggleTrainerBeaten(trainerId, true)
+                              }
+                              className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              Mark as beaten
+                            </button>
+                          )}
+                          {onOpenCalcForRoute && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenCalcForRoute(
+                                  location.name,
+                                  visibleTrainerIds,
+                                  trainerId,
+                                )
+                              }
+                              title="Calc starting from this trainer"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              <Calculator
+                                className="h-3.5 w-3.5 text-indigo-600"
+                                aria-hidden="true"
+                              />
+                              <span>Calc</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

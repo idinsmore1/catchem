@@ -7,6 +7,7 @@ import {
   type ReactElement,
 } from "react";
 import { Search, Trash2, X } from "lucide-react";
+import { PokemonBoxIcon } from "./PokemonSprite";
 import { findDupeEncounter, type DerivedDexIndex } from "../data/dex";
 import { getPokemonSpriteUrls } from "../data/sprites";
 import type { GameBundle, PokemonEntry } from "../types/bundle";
@@ -93,12 +94,15 @@ export function EncounterModal({
   onDelete,
   onClose,
 }: EncounterModalProps): ReactElement | null {
+  const isStarterSlot =
+    locationId === "starter" || locationId === STARTER_LOCATION_ID;
   const location =
-    locationId === STARTER_LOCATION_ID ? null : bundle.locations[locationId];
-  const locationName =
     locationId === STARTER_LOCATION_ID
-      ? "Starter"
-      : (location?.name ?? locationId);
+      ? (bundle.locations["starter"] ?? null)
+      : (bundle.locations[locationId] ?? null);
+  const locationName = isStarterSlot
+    ? "Starter"
+    : (location?.name ?? locationId);
 
   const otherEncounters = useMemo(() => {
     const filtered: Record<string, EncounterRecord> = {};
@@ -383,46 +387,49 @@ export function EncounterModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5 px-6 py-5">
-          {/* Outcome segmented control */}
-          <div>
-            <span className="block text-xs font-medium text-slate-700">
-              Outcome
-            </span>
-            <div className="mt-1.5 grid grid-cols-3 rounded-lg border border-slate-200 bg-slate-50 p-1">
-              {OUTCOME_OPTIONS.map((opt) => {
-                const active = outcome === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      setOutcome(opt.value);
-                      setValidationError(null);
-                    }}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                      active
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+          {/* Outcome segmented control (hidden when restricted to game starters) */}
+          {!(isStarterSlot && wildChips.length > 0) && (
+            <div>
+              <span className="block text-xs font-medium text-slate-700">
+                Outcome
+              </span>
+              <div className="mt-1.5 grid grid-cols-3 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                {OUTCOME_OPTIONS.map((opt) => {
+                  const active = outcome === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setOutcome(opt.value);
+                        setValidationError(null);
+                      }}
+                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                        active
+                          ? "bg-slate-900 text-white shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {outcome === "caught" ? (
             <>
-              {/* Quick-pick wild Pokémon chips for routes with wild encounters */}
+              {/* Quick-pick wild Pokémon / Starter chips */}
               {wildChips.length > 0 && (
                 <div>
                   <span className="block text-xs font-medium text-slate-700">
-                    Wild Pokémon here
+                    {isStarterSlot ? "Choose your starter" : "Wild Pokémon here"}
                   </span>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {wildChips.map((chip) => {
                       const selected = pokemonSlug === chip.slug;
+                      const chipPokemon = bundle.pokemon[chip.slug];
                       return (
                         <button
                           key={chip.slug}
@@ -434,6 +441,9 @@ export function EncounterModal({
                               : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                           }`}
                         >
+                          {isStarterSlot && chipPokemon && (
+                            <PokemonBoxIcon pokemon={chipPokemon} />
+                          )}
                           <span>{chip.displayName}</span>
                           <span className="text-[11px] font-normal text-slate-400">
                             Lv.{chip.minLevel}
@@ -441,7 +451,7 @@ export function EncounterModal({
                               ? `-${chip.maxLevel}`
                               : ""}
                           </span>
-                          {chip.isDupe && (
+                          {!isStarterSlot && chip.isDupe && (
                             <span
                               title={
                                 chip.dupeLabel
@@ -460,7 +470,8 @@ export function EncounterModal({
                 </div>
               )}
 
-              {/* Searchable Pokémon picker (all Pokémon in bundle) */}
+              {/* Searchable Pokémon picker (hidden for game-defined starter slot) */}
+              {!(isStarterSlot && wildChips.length > 0) && (
               <div ref={searchContainerRef} className="relative">
                 <label
                   htmlFor="encounter-pokemon-search"
@@ -598,6 +609,13 @@ export function EncounterModal({
                   </p>
                 )}
               </div>
+              )}
+
+              {isStarterSlot && wildChips.length > 0 && validationError && (
+                <p className="text-xs font-medium text-rose-600">
+                  {validationError}
+                </p>
+              )}
 
               {/* Nickname and Level */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

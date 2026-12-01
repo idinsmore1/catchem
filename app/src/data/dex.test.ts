@@ -5,8 +5,10 @@ import type { GameBundle } from "../types/bundle.ts";
 import type { EncounterRecord, TrainerProgress } from "../types/run.ts";
 import {
   buildDerivedDexIndex,
+  filterTrainersForStarter,
   findDupeEncounter,
   getBadgesEarned,
+  getGameStarterSlugs,
   getNextBoss,
   getTypeEffectiveness,
 } from "./dex.ts";
@@ -105,5 +107,48 @@ describe("getPokemonSpriteUrls", () => {
     );
     expect(urls.primary).not.toContain("{id}");
     expect(urls.fallback).not.toContain("{id}");
+  });
+});
+
+describe("starter-dependent rival trainer filtering", () => {
+  it("exposes Platinum's 3 starter slugs and filters Route 203 rival variants (even after evolution)", () => {
+    const starters = getGameStarterSlugs(platinumBundle);
+    expect(starters).toEqual(["turtwig", "chimchar", "piplup"]);
+
+    const route203Trainers = platinumBundle.locations["sinnoh-route-203"].trainer_ids;
+    expect(route203Trainers).toContain("rival-2-chimchar-r203");
+    expect(route203Trainers).toContain("rival-2-piplup-r203");
+    expect(route203Trainers).toContain("rival-2-turtwig-r203");
+
+    // No starter logged yet -> all variants preserved
+    expect(
+      filterTrainersForStarter(platinumBundle, dexIndex, { encounters: {} }, route203Trainers),
+    ).toEqual(route203Trainers);
+
+    // Chimchar evolved to Infernape -> only Chimchar rival variant remains
+    const withInfernape = filterTrainersForStarter(
+      platinumBundle,
+      dexIndex,
+      {
+        encounters: {
+          starter: {
+            locationId: "starter",
+            outcome: "caught",
+            pokemonSlug: "infernape",
+            nickname: "Ember",
+            level: 36,
+            status: "party",
+            deathNote: "",
+            caughtAt: "2026-11-30T00:00:00.000Z",
+          },
+        },
+      },
+      route203Trainers,
+    );
+
+    expect(withInfernape).toContain("rival-2-chimchar-r203");
+    expect(withInfernape).not.toContain("rival-2-piplup-r203");
+    expect(withInfernape).not.toContain("rival-2-turtwig-r203");
+    expect(withInfernape.length).toBe(route203Trainers.length - 2);
   });
 });
