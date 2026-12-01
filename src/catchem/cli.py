@@ -43,7 +43,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
     bundles: list[GameBundle] = []
     for gid in target_ids:
         bundle = build_game_bundle(gid, games_dir=games_dir, csv_dir=csv_dir)
-        out_path = write_game_bundle(bundle, out_dir)
+        out_path = write_game_bundle(bundle, out_dir, pretty=args.pretty)
         bundles.append(bundle)
         size_kb = out_path.stat().st_size / 1024
         print(
@@ -53,7 +53,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
         )
 
     if args.all:
-        catalog_path = write_catalog(bundles, out_dir)
+        catalog_path = write_catalog(bundles, out_dir, pretty=args.pretty)
         print(f"Wrote catalog -> {catalog_path}")
 
     return 0
@@ -101,6 +101,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--games-dir", default=str(DEFAULT_GAMES_DIR))
     p_build.add_argument("--csv-dir", default=str(DEFAULT_CSV_DIR))
     p_build.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
+    p_build.add_argument(
+        "--pretty", action="store_true", help="Write indented JSON instead of minified"
+    )
     p_build.set_defaults(func=_cmd_build)
 
     p_val = sub.add_parser("validate", help="Validate TOML inheritance and cross-references")

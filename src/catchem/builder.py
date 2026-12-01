@@ -388,15 +388,20 @@ def build_game_bundle(
     return bundle
 
 
-def write_game_bundle(bundle: GameBundle, output_dir: Path) -> Path:
-    """Serialize a compiled GameBundle to `<output_dir>/<game_id>.json`."""
+def write_game_bundle(bundle: GameBundle, output_dir: Path, *, pretty: bool = False) -> Path:
+    """Serialize a compiled GameBundle to `<output_dir>/<game_id>.json`.
+
+    Output is minified by default to minimize download and parse cost; pass
+    `pretty=True` for indented, human-readable output when debugging.
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
     out_path = output_dir / f"{bundle.meta.id}.json"
-    out_path.write_text(bundle.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    indent = 2 if pretty else None
+    out_path.write_text(bundle.model_dump_json(indent=indent) + "\n", encoding="utf-8")
     return out_path
 
 
-def write_catalog(bundles: list[GameBundle], output_dir: Path) -> Path:
+def write_catalog(bundles: list[GameBundle], output_dir: Path, *, pretty: bool = False) -> Path:
     """Write `index.json` catalog summarizing all built game bundles."""
     output_dir.mkdir(parents=True, exist_ok=True)
     catalog = GameCatalog(
@@ -413,7 +418,8 @@ def write_catalog(bundles: list[GameBundle], output_dir: Path) -> Path:
         ]
     )
     out_path = output_dir / "index.json"
-    out_path.write_text(catalog.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    indent = 2 if pretty else None
+    out_path.write_text(catalog.model_dump_json(indent=indent) + "\n", encoding="utf-8")
     return out_path
 
 
