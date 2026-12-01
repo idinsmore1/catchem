@@ -6,18 +6,16 @@ import {
   formatGrowthRate,
   formatMethodName,
   formatStatName,
-  getLocationDisplayName,
   type DerivedDexIndex,
 } from "../data/dex";
 import { buildEvolutionTree } from "../data/evolutions";
-import { calculateActualStats } from "../data/stats";
 import type {
   BaseStats,
   GameBundle,
   MoveCategory,
   PokemonEntry,
 } from "../types/bundle";
-import { STARTER_LOCATION_ID, type EncounterRecord, type RunState, type TabKind } from "../types/run";
+import type { RunState, TabKind } from "../types/run";
 
 export interface PokemonViewProps {
   bundle: GameBundle;
@@ -25,7 +23,6 @@ export interface PokemonViewProps {
   run: RunState;
   pokemonSlug: string;
   onOpenTab: (kind: TabKind, slug: string, label: string) => void;
-  onEditPokemonSet?: (locationId: string) => void;
 }
 
 type MoveTabKey = "level_up" | "machine" | "tutor" | "egg";
@@ -63,47 +60,6 @@ function toTitleCase(slug: string): string {
 
 function formatDexNumber(num: number): string {
   return String(num).padStart(3, "0");
-}
-
-function findRunEncounterForFamily(
-  dexIndex: DerivedDexIndex,
-  run: RunState,
-  pokemonSlug: string,
-): EncounterRecord | null {
-  const caught = Object.values(run.encounters).filter(
-    (rec): rec is EncounterRecord & { pokemonSlug: string } =>
-      rec.outcome === "caught" && Boolean(rec.pokemonSlug),
-  );
-
-  const statusPriority: Record<EncounterRecord["status"], number> = {
-    party: 0,
-    box: 1,
-    dead: 2,
-  };
-
-  const exactMatches = caught
-    .filter((rec) => rec.pokemonSlug === pokemonSlug)
-    .sort((a, b) => statusPriority[a.status] - statusPriority[b.status]);
-  if (exactMatches.length > 0) {
-    return exactMatches[0];
-  }
-
-  const targetRoot = dexIndex.familyRootByPokemon[pokemonSlug] ?? pokemonSlug;
-  const familyMatches = caught
-    .filter((rec) => {
-      const recRoot =
-        dexIndex.familyRootByPokemon[rec.pokemonSlug] ?? rec.pokemonSlug;
-      return recRoot === targetRoot;
-    })
-    .sort((a, b) => statusPriority[a.status] - statusPriority[b.status]);
-
-  return familyMatches[0] ?? null;
-}
-
-function formatRunStatusLabel(status: EncounterRecord["status"]): string {
-  if (status === "party") return "in party";
-  if (status === "box") return "in box";
-  return "dead";
 }
 
 function buildMoveRows(
@@ -152,7 +108,6 @@ export function PokemonView({
   run,
   pokemonSlug,
   onOpenTab,
-  onEditPokemonSet,
 }: PokemonViewProps): ReactElement {
   const pokemon = bundle.pokemon[pokemonSlug];
 
@@ -220,11 +175,6 @@ export function PokemonView({
     });
   }, [bundle.pokemon, pokemon, pokemonSlug]);
 
-  const runEncounter = useMemo(
-    () => (pokemon ? findRunEncounterForFamily(dexIndex, run, pokemonSlug) : null),
-    [dexIndex, pokemon, pokemonSlug, run],
-  );
-
   const evolutionTree = useMemo(
     () => (pokemon ? buildEvolutionTree(bundle, dexIndex, pokemonSlug) : null),
     [bundle, dexIndex, pokemon, pokemonSlug],
@@ -286,291 +236,104 @@ export function PokemonView({
     <div className="flex flex-col gap-4">
       {/* 1. Top Hero Header */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-          <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:items-center lg:gap-5">
-            <div className="flex min-w-0 shrink-0 flex-col gap-4 sm:flex-row sm:items-start">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-indigo-200/70 bg-indigo-50/70">
-                <PokemonSprite meta={bundle.meta} pokemon={pokemon} size={80} />
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 shrink-0 flex-col gap-4 sm:flex-row sm:items-start">
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-indigo-200/70 bg-indigo-50/70">
+              <PokemonSprite meta={bundle.meta} pokemon={pokemon} size={80} />
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+                  {pokemon.display_name}
+                </h1>
+                <span className="text-sm text-slate-500">{dexNumberLine}</span>
               </div>
 
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                    {pokemon.display_name}
-                  </h1>
-                  <span className="text-sm text-slate-500">{dexNumberLine}</span>
+              {/* Types & Abilities */}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  {pokemon.types.map((typeSlug) => (
+                    <TypeBadge
+                      key={typeSlug}
+                      type={typeSlug}
+                      onClick={() =>
+                        onOpenTab("type", typeSlug, toTitleCase(typeSlug))
+                      }
+                    />
+                  ))}
                 </div>
 
-                {/* Types & Abilities */}
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {pokemon.types.map((typeSlug) => (
-                      <TypeBadge
-                        key={typeSlug}
-                        type={typeSlug}
-                        onClick={() =>
-                          onOpenTab("type", typeSlug, toTitleCase(typeSlug))
-                        }
-                      />
-                    ))}
-                  </div>
-
-                  {pokemon.abilities.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-600 sm:ml-1">
-                      <span className="text-slate-500">
-                        {pokemon.abilities.length > 1 ? "Abilities:" : "Ability:"}
-                      </span>
-                      {pokemon.abilities.map((abilitySlug, idx) => {
-                        const abilityName =
-                          bundle.abilities[abilitySlug]?.name ??
-                          toTitleCase(abilitySlug);
-                        return (
-                          <span key={abilitySlug} className="inline-flex items-center">
-                            {idx > 0 && <span className="mr-1.5 text-slate-400">/</span>}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onOpenTab("ability", abilitySlug, abilityName)
-                              }
-                              className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
-                            >
-                              {abilityName}
-                            </button>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Alternate Forms */}
-                {formSlugs.length > 1 && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-medium text-slate-500 mr-1">
-                      Forms:
+                {pokemon.abilities.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-600 sm:ml-1">
+                    <span className="text-slate-500">
+                      {pokemon.abilities.length > 1 ? "Abilities:" : "Ability:"}
                     </span>
-                    {formSlugs.map((formSlug) => {
-                      const formEntry = bundle.pokemon[formSlug];
-                      const isCurrent = formSlug === pokemonSlug;
-                      const pillLabel = formEntry.form_name ?? formEntry.display_name;
+                    {pokemon.abilities.map((abilitySlug, idx) => {
+                      const abilityName =
+                        bundle.abilities[abilitySlug]?.name ??
+                        toTitleCase(abilitySlug);
                       return (
-                        <button
-                          key={formSlug}
-                          type="button"
-                          onClick={() =>
-                            onOpenTab("pokemon", formSlug, formEntry.display_name)
-                          }
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition cursor-pointer ${
-                            isCurrent
-                              ? "border-indigo-600 bg-indigo-600 text-white"
-                              : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
-                          }`}
-                        >
-                          {pillLabel}
-                        </button>
+                        <span key={abilitySlug} className="inline-flex items-center">
+                          {idx > 0 && <span className="mr-1.5 text-slate-400">/</span>}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenTab("ability", abilitySlug, abilityName)
+                            }
+                            className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
+                          >
+                            {abilityName}
+                          </button>
+                        </span>
                       );
                     })}
                   </div>
                 )}
               </div>
+
+              {/* Alternate Forms */}
+              {formSlugs.length > 1 && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-medium text-slate-500 mr-1">
+                    Forms:
+                  </span>
+                  {formSlugs.map((formSlug) => {
+                    const formEntry = bundle.pokemon[formSlug];
+                    const isCurrent = formSlug === pokemonSlug;
+                    const pillLabel = formEntry.form_name ?? formEntry.display_name;
+                    return (
+                      <button
+                        key={formSlug}
+                        type="button"
+                        onClick={() =>
+                          onOpenTab("pokemon", formSlug, formEntry.display_name)
+                        }
+                        className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition cursor-pointer ${
+                          isCurrent
+                            ? "border-indigo-600 bg-indigo-600 text-white"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
+                        }`}
+                      >
+                        {pillLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-
-            {/* Visual Evolution Tree (to the right of Pokémon info) */}
-            {evolutionTree && (
-              <div className="min-w-0 max-w-full">
-                <EvolutionTree
-                  meta={bundle.meta}
-                  root={evolutionTree}
-                  onOpenTab={onOpenTab}
-                />
-              </div>
-            )}
           </div>
 
-          {/* Right: In your run status card */}
-          <div className="w-full shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 xl:w-64">
-            <div className="text-xs font-medium text-slate-500">In your run</div>
-            {runEncounter && runEncounter.pokemonSlug ? (
-              (() => {
-                const caughtEntry = bundle.pokemon[runEncounter.pokemonSlug];
-                const caughtSpeciesName =
-                  caughtEntry?.display_name ?? toTitleCase(runEncounter.pokemonSlug);
-                const isSameForm = runEncounter.pokemonSlug === pokemonSlug;
-                const displayLabel = runEncounter.nickname
-                  ? isSameForm
-                    ? runEncounter.nickname
-                    : `${runEncounter.nickname} (${caughtSpeciesName})`
-                  : caughtSpeciesName;
-                const levelPart =
-                  runEncounter.level !== null ? `, Lv. ${runEncounter.level}` : "";
-                const statusPart = formatRunStatusLabel(runEncounter.status);
-  const isStarter =
-                  runEncounter.locationId === STARTER_LOCATION_ID ||
-                  runEncounter.locationId === "starter";
-                const caughtLocationName = getLocationDisplayName(
-                  bundle,
-                  run,
-                  runEncounter.locationId,
-                );
-
-                const caughtAbility = runEncounter.ability
-                  ? (bundle.abilities[runEncounter.ability]?.name ??
-                    toTitleCase(runEncounter.ability))
-                  : null;
-                const caughtNature = runEncounter.nature
-                  ? (bundle.natures[runEncounter.nature]?.name ??
-                    toTitleCase(runEncounter.nature))
-                  : null;
-                const caughtItem = runEncounter.heldItem
-                  ? (bundle.items[runEncounter.heldItem]?.name ??
-                    toTitleCase(runEncounter.heldItem))
-                  : null;
-                const caughtMoves = (runEncounter.moves ?? []).filter(Boolean);
-                const computedStats =
-                  caughtEntry && runEncounter.level !== null
-                    ? calculateActualStats(
-                        caughtEntry.base_stats,
-                        runEncounter.level,
-                        runEncounter.nature
-                          ? bundle.natures[runEncounter.nature]
-                          : undefined,
-                        runEncounter.ivs,
-                        runEncounter.evs,
-                      )
-                    : null;
-
-                return (
-                  <div className="mt-1 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p
-                          className={`text-sm font-semibold ${
-                            runEncounter.status === "dead"
-                              ? "text-red-700"
-                              : "text-slate-900"
-                          }`}
-                        >
-                          {displayLabel}
-                          {levelPart}, {statusPart}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {isStarter ? (
-                            "Starter Pokémon"
-                          ) : runEncounter.locationId in bundle.locations ? (
-                            <>
-                              Caught on{" "}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onOpenTab(
-                                    "location",
-                                    runEncounter.locationId,
-                                    caughtLocationName,
-                                  )
-                                }
-                                className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
-                              >
-                                {caughtLocationName}
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              Met at{" "}
-                              <span className="font-medium text-slate-700">
-                                {caughtLocationName}
-                              </span>
-                            </>
-                          )}
-                        </p>
-                      </div>
-                      {onEditPokemonSet && (
-                        <button
-                          type="button"
-                          onClick={() => onEditPokemonSet(runEncounter.locationId)}
-                          className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 cursor-pointer"
-                        >
-                          Edit set
-                        </button>
-                      )}
-                    </div>
-
-                    {(caughtAbility || caughtNature || caughtItem) && (
-                      <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">
-                        {caughtNature && (
-                          <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-medium">
-                            {caughtNature}
-                          </span>
-                        )}
-                        {caughtAbility && (
-                          <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-medium">
-                            {caughtAbility}
-                          </span>
-                        )}
-                        {caughtItem && (
-                          <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-medium">
-                            @ {caughtItem}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {caughtMoves.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {caughtMoves.map((moveSlug, idx) => {
-                          const m = bundle.moves[moveSlug];
-                          const mName = m?.name ?? toTitleCase(moveSlug);
-                          return (
-                            <button
-                              key={`${moveSlug}-${idx}`}
-                              type="button"
-                              onClick={() => onOpenTab("move", moveSlug, mName)}
-                              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-800 hover:border-indigo-300 hover:text-indigo-700 cursor-pointer"
-                            >
-                              {m && <TypeBadge type={m.type} size="xs" />}
-                              <span>{mName}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {computedStats && (
-                      <div className="grid grid-cols-6 gap-1 rounded-md border border-slate-200/80 bg-white px-2 py-1 text-center text-[10px] tabular-nums">
-                        <div>
-                          <div className="text-slate-400">HP</div>
-                          <div className="font-semibold text-slate-800">{computedStats.hp}</div>
-                        </div>
-                        <div>
-                          <div className="text-slate-400">Atk</div>
-                          <div className="font-semibold text-slate-800">{computedStats.attack}</div>
-                        </div>
-                        <div>
-                          <div className="text-slate-400">Def</div>
-                          <div className="font-semibold text-slate-800">{computedStats.defense}</div>
-                        </div>
-                        <div>
-                          <div className="text-slate-400">SpA</div>
-                          <div className="font-semibold text-slate-800">{computedStats.sp_atk}</div>
-                        </div>
-                        <div>
-                          <div className="text-slate-400">SpD</div>
-                          <div className="font-semibold text-slate-800">{computedStats.sp_def}</div>
-                        </div>
-                        <div>
-                          <div className="text-slate-400">Spe</div>
-                          <div className="font-semibold text-slate-800">{computedStats.speed}</div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()
-            ) : (
-              <p className="mt-1.5 text-sm text-slate-500">
-                Not caught in this run yet.
-              </p>
-            )}
-          </div>
+          {/* Visual Evolution Tree (to the right of Pokémon info) */}
+          {evolutionTree && (
+            <div className="min-w-0 max-w-full">
+              <EvolutionTree
+                meta={bundle.meta}
+                root={evolutionTree}
+                onOpenTab={onOpenTab}
+              />
+            </div>
+          )}
         </div>
       </section>
 

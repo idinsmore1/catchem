@@ -219,7 +219,6 @@ function WorkspaceShell({
             run={activeRun}
             pokemonSlug={activeTab.slug}
             onOpenTab={openTab}
-            onEditPokemonSet={setSetModalLocationId}
           />
         );
       case "location":

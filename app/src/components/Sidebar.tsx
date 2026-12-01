@@ -1,14 +1,23 @@
 import { useMemo, useRef, type ChangeEvent, type ReactElement } from "react";
 import { AlertTriangle, Download, SlidersHorizontal, Upload } from "lucide-react";
 import { PokemonBoxIcon } from "./PokemonSprite";
+import { TypeBadge } from "./TypeBadge";
 import {
   getActiveLevelCap,
+  getLocationDisplayName,
   getNextBoss,
   getTypeEffectiveness,
   type DerivedDexIndex,
 } from "../data/dex";
+import { calculateActualStats } from "../data/stats";
 import type { GameBundle, PokemonEntry } from "../types/bundle";
-import type { EncounterRecord, RunState, TabDescriptor, TabKind } from "../types/run";
+import {
+  STARTER_LOCATION_ID,
+  type EncounterRecord,
+  type RunState,
+  type TabDescriptor,
+  type TabKind,
+} from "../types/run";
 
 export interface SidebarProps {
   bundle: GameBundle;
@@ -103,6 +112,55 @@ function sortCaughtRecords(records: EncounterRecord[]): EncounterRecord[] {
   return [...records].sort((a, b) => a.caughtAt.localeCompare(b.caughtAt));
 }
 
+function toTitleCase(slug: string): string {
+  return slug
+    .split(/[-_\s]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function formatRunStatusLabel(status: EncounterRecord["status"]): string {
+  if (status === "party") return "in party";
+  if (status === "box") return "in box";
+  return "dead";
+}
+
+function findRunEncounterForFamily(
+  dexIndex: DerivedDexIndex,
+  run: RunState,
+  pokemonSlug: string,
+): EncounterRecord | null {
+  const caught = Object.values(run.encounters).filter(
+    (rec): rec is EncounterRecord & { pokemonSlug: string } =>
+      rec.outcome === "caught" && Boolean(rec.pokemonSlug),
+  );
+
+  const statusPriority: Record<EncounterRecord["status"], number> = {
+    party: 0,
+    box: 1,
+    dead: 2,
+  };
+
+  const exactMatches = caught
+    .filter((rec) => rec.pokemonSlug === pokemonSlug)
+    .sort((a, b) => statusPriority[a.status] - statusPriority[b.status]);
+  if (exactMatches.length > 0) {
+    return exactMatches[0];
+  }
+
+  const targetRoot = dexIndex.familyRootByPokemon[pokemonSlug] ?? pokemonSlug;
+  const familyMatches = caught
+    .filter((rec) => {
+      const recRoot =
+        dexIndex.familyRootByPokemon[rec.pokemonSlug] ?? rec.pokemonSlug;
+      return recRoot === targetRoot;
+    })
+    .sort((a, b) => statusPriority[a.status] - statusPriority[b.status]);
+
+  return familyMatches[0] ?? null;
+}
+
 /**
  * Contextual right-hand sidebar adapting to the active workspace tab
  * (Run, Pokémon, Location, or reference views).
@@ -164,6 +222,14 @@ export function Sidebar({
   const viewedPokemon =
     activeTab.kind === "pokemon" ? bundle.pokemon[activeTab.slug] : undefined;
 
+  const viewedPokemonRunEncounter = useMemo(
+    () =>
+      activeTab.kind === "pokemon" && viewedPokemon
+        ? findRunEncounterForFamily(dexIndex, run, activeTab.slug)
+        : null,
+    [activeTab.kind, activeTab.slug, dexIndex, run, viewedPokemon],
+  );
+
   const viewedLocation =
     activeTab.kind === "location" ? bundle.locations[activeTab.slug] : undefined;
 
@@ -195,6 +261,217 @@ export function Sidebar({
 
   return (
     <aside className="flex flex-col gap-4">
+      {/* In your run card on Pokémon tab */}
+      {activeTab.kind === "pokemon" && viewedPokemon && (
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <h2 className="text-sm font-semibold text-slate-900">In your run</h2>
+          {viewedPokemonRunEncounter && viewedPokemonRunEncounter.pokemonSlug ? (
+            (() => {
+              const caughtEntry =
+                bundle.pokemon[viewedPokemonRunEncounter.pokemonSlug];
+              const caughtSpeciesName =
+                caughtEntry?.display_name ??
+                toTitleCase(viewedPokemonRunEncounter.pokemonSlug);
+              const isSameForm =
+                viewedPokemonRunEncounter.pokemonSlug === activeTab.slug;
+              const displayLabel = viewedPokemonRunEncounter.nickname
+                ? isSameForm
+                  ? viewedPokemonRunEncounter.nickname
+                  : `${viewedPokemonRunEncounter.nickname} (${caughtSpeciesName})`
+                : caughtSpeciesName;
+              const levelPart =
+                viewedPokemonRunEncounter.level !== null
+                  ? `, Lv. ${viewedPokemonRunEncounter.level}`
+                  : "";
+              const statusPart = formatRunStatusLabel(
+                viewedPokemonRunEncounter.status,
+              );
+              const isStarter =
+                viewedPokemonRunEncounter.locationId === STARTER_LOCATION_ID ||
+                viewedPokemonRunEncounter.locationId === "starter";
+              const caughtLocationName = getLocationDisplayName(
+                bundle,
+                run,
+                viewedPokemonRunEncounter.locationId,
+              );
+
+              const caughtAbility = viewedPokemonRunEncounter.ability
+                ? (bundle.abilities[viewedPokemonRunEncounter.ability]?.name ??
+                  toTitleCase(viewedPokemonRunEncounter.ability))
+                : null;
+              const caughtNature = viewedPokemonRunEncounter.nature
+                ? (bundle.natures[viewedPokemonRunEncounter.nature]?.name ??
+                  toTitleCase(viewedPokemonRunEncounter.nature))
+                : null;
+              const caughtItem = viewedPokemonRunEncounter.heldItem
+                ? (bundle.items[viewedPokemonRunEncounter.heldItem]?.name ??
+                  toTitleCase(viewedPokemonRunEncounter.heldItem))
+                : null;
+              const caughtMoves = (
+                viewedPokemonRunEncounter.moves ?? []
+              ).filter(Boolean);
+              const computedStats =
+                caughtEntry && viewedPokemonRunEncounter.level !== null
+                  ? calculateActualStats(
+                      caughtEntry.base_stats,
+                      viewedPokemonRunEncounter.level,
+                      viewedPokemonRunEncounter.nature
+                        ? bundle.natures[viewedPokemonRunEncounter.nature]
+                        : undefined,
+                      viewedPokemonRunEncounter.ivs,
+                      viewedPokemonRunEncounter.evs,
+                    )
+                  : null;
+
+              return (
+                <div className="mt-2 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p
+                        className={`text-sm font-semibold ${
+                          viewedPokemonRunEncounter.status === "dead"
+                            ? "text-red-700"
+                            : "text-slate-900"
+                        }`}
+                      >
+                        {displayLabel}
+                        {levelPart}, {statusPart}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {isStarter ? (
+                          "Starter Pokémon"
+                        ) : viewedPokemonRunEncounter.locationId in
+                          bundle.locations ? (
+                          <>
+                            Caught on{" "}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenTab(
+                                  "location",
+                                  viewedPokemonRunEncounter.locationId,
+                                  caughtLocationName,
+                                )
+                              }
+                              className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
+                            >
+                              {caughtLocationName}
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            Met at{" "}
+                            <span className="font-medium text-slate-700">
+                              {caughtLocationName}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                    {onEditPokemonSet && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onEditPokemonSet(viewedPokemonRunEncounter.locationId)
+                        }
+                        className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 cursor-pointer"
+                      >
+                        Edit set
+                      </button>
+                    )}
+                  </div>
+
+                  {(caughtAbility || caughtNature || caughtItem) && (
+                    <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">
+                      {caughtNature && (
+                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium">
+                          {caughtNature}
+                        </span>
+                      )}
+                      {caughtAbility && (
+                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium">
+                          {caughtAbility}
+                        </span>
+                      )}
+                      {caughtItem && (
+                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium">
+                          @ {caughtItem}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {caughtMoves.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {caughtMoves.map((moveSlug, idx) => {
+                        const m = bundle.moves[moveSlug];
+                        const mName = m?.name ?? toTitleCase(moveSlug);
+                        return (
+                          <button
+                            key={`${moveSlug}-${idx}`}
+                            type="button"
+                            onClick={() => onOpenTab("move", moveSlug, mName)}
+                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-800 hover:border-indigo-300 hover:text-indigo-700 cursor-pointer"
+                          >
+                            {m && <TypeBadge type={m.type} size="xs" />}
+                            <span>{mName}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {computedStats && (
+                    <div className="grid grid-cols-6 gap-1 rounded-md border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-center text-[10px] tabular-nums">
+                      <div>
+                        <div className="text-slate-400">HP</div>
+                        <div className="font-semibold text-slate-800">
+                          {computedStats.hp}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400">Atk</div>
+                        <div className="font-semibold text-slate-800">
+                          {computedStats.attack}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400">Def</div>
+                        <div className="font-semibold text-slate-800">
+                          {computedStats.defense}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400">SpA</div>
+                        <div className="font-semibold text-slate-800">
+                          {computedStats.sp_atk}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400">SpD</div>
+                        <div className="font-semibold text-slate-800">
+                          {computedStats.sp_def}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400">Spe</div>
+                        <div className="font-semibold text-slate-800">
+                          {computedStats.speed}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : (
+            <p className="mt-2 text-xs text-slate-500">
+              Not caught in this run yet.
+            </p>
+          )}
+        </section>
+      )}
+
       {/* Nearby card on Location tab */}
       {activeTab.kind === "location" && viewedLocation && (
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
