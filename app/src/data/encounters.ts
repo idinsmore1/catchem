@@ -46,6 +46,7 @@ const METHOD_ORDER = [
   "super-rod",
   "rock-smash",
   "headbutt",
+  "swarm",
   "gift",
   "gift-egg",
   "only-one",
@@ -177,6 +178,15 @@ export function getLocationMethodInfo(method: string): LocationMethodInfo {
         label: "Headbutt",
         annotation: null,
         badgeClass: "border-lime-200 bg-lime-50 text-lime-800",
+        sortOrder,
+      };
+    case "swarm":
+      return {
+        method,
+        groupKey: "swarm",
+        label: "Swarm",
+        annotation: null,
+        badgeClass: "border-purple-200 bg-purple-50 text-purple-800",
         sortOrder,
       };
     case "gift":
@@ -347,11 +357,11 @@ export function buildAggregatedWildRows(
     (a, b) => getMethodSortOrder(a) - getMethodSortOrder(b) || a.localeCompare(b),
   );
 
-  const allRows: AggregatedWildRow[] = [];
+  const sectionsByMethod = new Map<string, Map<string, AggregatedWildRow>>();
 
   for (const method of methods) {
     const rawEntries = source.encounters[method] ?? [];
-    const locationInfo = getLocationMethodInfo(method);
+    const baseLocationInfo = getLocationMethodInfo(method);
 
     // Track `slot2-none` signatures so redundant `slot2-<game>` fallback rows
     // (where a non-matching GBA game falls back to the normal encounter) are omitted.
@@ -367,8 +377,6 @@ export function buildAggregatedWildRows(
       }
     }
 
-    const grouped = new Map<string, AggregatedWildRow>();
-
     for (const entry of rawEntries) {
       if (
         entry.conditions.length === 1 &&
@@ -381,13 +389,36 @@ export function buildAggregatedWildRows(
         }
       }
 
-      const badges = entry.conditions
+      const isSwarm = entry.conditions.includes("swarm-yes");
+      const sectionMethod = isSwarm ? "swarm" : method;
+      const locationInfo: LocationMethodInfo = isSwarm
+        ? {
+            ...getLocationMethodInfo("swarm"),
+            annotation:
+              method !== "grass" && method !== "walk"
+                ? formatMethodName(method)
+                : null,
+          }
+        : baseLocationInfo;
+
+      const rawConditions = isSwarm
+        ? entry.conditions.filter((c) => c !== "swarm-yes")
+        : entry.conditions;
+
+      const badges = rawConditions
         .map(formatConditionBadge)
         .filter((badge): badge is ConditionBadge => badge !== null)
         .sort((a, b) => a.key.localeCompare(b.key));
 
       const condKey = badges.map((b) => b.key).join(",");
-      const groupKey = `${method}|${entry.pokemon_id}|${condKey}`;
+      const groupKey = `${sectionMethod}|${entry.pokemon_id}|${condKey}`;
+
+      let grouped = sectionsByMethod.get(sectionMethod);
+      if (!grouped) {
+        grouped = new Map<string, AggregatedWildRow>();
+        sectionsByMethod.set(sectionMethod, grouped);
+      }
+
       const existing = grouped.get(groupKey);
       const displayName =
         pokemonMap[entry.pokemon_id]?.display_name ?? entry.pokemon_id;
@@ -399,7 +430,7 @@ export function buildAggregatedWildRows(
       } else {
         grouped.set(groupKey, {
           key: groupKey,
-          method,
+          method: sectionMethod,
           locationInfo,
           pokemonId: entry.pokemon_id,
           displayName,
@@ -410,14 +441,23 @@ export function buildAggregatedWildRows(
         });
       }
     }
+  }
 
-    const methodRows = Array.from(grouped.values()).sort(
+  const orderedSectionKeys = Array.from(sectionsByMethod.keys()).sort(
+    (a, b) => getMethodSortOrder(a) - getMethodSortOrder(b) || a.localeCompare(b),
+  );
+
+  const allRows: AggregatedWildRow[] = [];
+  for (const sectionKey of orderedSectionKeys) {
+    const grouped = sectionsByMethod.get(sectionKey);
+    if (!grouped) continue;
+    const sectionRows = Array.from(grouped.values()).sort(
       (a, b) =>
         b.rate - a.rate ||
         a.minLevel - b.minLevel ||
         a.displayName.localeCompare(b.displayName),
     );
-    allRows.push(...methodRows);
+    allRows.push(...sectionRows);
   }
 
   return allRows;

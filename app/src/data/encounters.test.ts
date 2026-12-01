@@ -143,6 +143,25 @@ describe("buildAggregatedWildRows", () => {
     expect(oldRodOnly[0].pokemonId).toBe("magikarp");
   });
 
+  it("separates swarm-yes encounters into their own Swarm section", () => {
+    const r202 = platinumBundle.locations["sinnoh-route-202"];
+    const rows = buildAggregatedWildRows(r202, platinumBundle.pokemon);
+
+    const swarmRows = rows.filter((r) => r.method === "swarm");
+    expect(swarmRows).toHaveLength(1);
+    expect(swarmRows[0].pokemonId).toBe("zigzagoon");
+    expect(swarmRows[0].locationInfo.label).toBe("Swarm");
+    expect(swarmRows[0].conditions).toEqual([]);
+
+    // Grass rows should no longer include Zigzagoon
+    const grassRows = rows.filter((r) => r.method === "grass");
+    expect(grassRows.some((r) => r.pokemonId === "zigzagoon")).toBe(false);
+
+    // Location filter should expose Swarm as its own option
+    const options = buildLocationFilterOptions(rows);
+    expect(options.some((o) => o.value === "group:swarm" && o.label === "Swarm")).toBe(true);
+  });
+
   it("preserves exact 100% encounter rate sums across every standard wild table in Platinum", () => {
     const standardMethods = new Set([
       "grass",
