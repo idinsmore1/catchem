@@ -1,12 +1,28 @@
 import { Fragment, useEffect, useMemo, useState, type ReactElement } from "react";
-import { Calculator, Check, Pencil } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Calculator,
+  Check,
+  Pencil,
+  RotateCcw,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import {
   filterTrainersForStarter,
   findDupeEncounter,
-  formatMethodName,
   formatTrainerDisplayName,
   type DerivedDexIndex,
 } from "../data/dex";
+import {
+  buildAggregatedWildRows,
+  buildLocationFilterOptions,
+  matchesLocationFilter,
+  type ConditionBadge,
+} from "../data/encounters";
 import type { GameBundle, NearbyLocation } from "../types/bundle";
 import type { RunState, TabKind } from "../types/run";
 
@@ -25,30 +41,15 @@ export interface LocationViewProps {
   ) => void;
 }
 
-interface AggregatedWildSlot {
-  key: string;
-  pokemonId: string;
-  displayName: string;
-  minLevel: number;
-  maxLevel: number;
-  rate: number;
-  conditions: string[];
-}
+type WildSortKey =
+  | "default"
+  | "pokemon"
+  | "location"
+  | "minLevel"
+  | "maxLevel"
+  | "rate";
 
-function formatCondition(condition: string): string {
-  return condition
-    .split(/[-_]+/)
-    .filter((part) => part.length > 0)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-function formatLevelRange(minLevel: number, maxLevel: number): string {
-  if (minLevel === maxLevel) {
-    return `Lv. ${minLevel}`;
-  }
-  return `Lv. ${minLevel}–${maxLevel}`;
-}
+type SortDirection = "asc" | "desc";
 
 function formatRate(rate: number): string {
   const rounded = Math.round(rate * 10) / 10;
@@ -70,87 +71,159 @@ export function LocationView({
   onOpenCalcForRoute,
 }: LocationViewProps): ReactElement {
   const location = bundle.locations[locationId];
+  const dupesClauseActive = run.rules.includes("dupes-clause");
 
-  const methods = useMemo(() => {
-    if (!location) return [];
-    const METHOD_ORDER = [
-      "grass",
-      "walk",
-      "dark-grass",
-      "cave",
-      "surf",
-      "old-rod",
-      "good-rod",
-      "super-rod",
-      "rock-smash",
-      "headbutt",
-      "gift",
-    ];
-    const keys = Object.keys(location.encounters);
-    return keys.sort((a, b) => {
-      const idxA = METHOD_ORDER.indexOf(a);
-      const idxB = METHOD_ORDER.indexOf(b);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return a.localeCompare(b);
-    });
-  }, [location]);
-
-  const [selectedMethod, setSelectedMethod] = useState<string>(methods[0] ?? "");
+  const [pokemonQuery, setPokemonQuery] = useState("");
+  const [locationFilter, setLocationFilter] = useState("all");
+  const [conditionFilter, setConditionFilter] = useState("all");
+  const [newSpeciesOnly, setNewSpeciesOnly] = useState(false);
+  const [sortKey, setSortKey] = useState<WildSortKey>("default");
+  const [sortDir, setSortDir] = useState<SortDirection>("asc");
 
   useEffect(() => {
-    if (methods.length === 0) {
-      setSelectedMethod("");
-      return;
-    }
-    if (!methods.includes(selectedMethod)) {
-      setSelectedMethod(methods[0]);
-    }
-  }, [locationId, methods, selectedMethod]);
+    setPokemonQuery("");
+    setLocationFilter("all");
+    setConditionFilter("all");
+    setNewSpeciesOnly(false);
+    setSortKey("default");
+    setSortDir("asc");
+  }, [locationId]);
 
-  const activeMethod = methods.includes(selectedMethod)
-    ? selectedMethod
-    : (methods[0] ?? "");
+  const allWildRows = useMemo(
+    () => buildAggregatedWildRows(location, bundle.pokemon),
+    [location, bundle.pokemon],
+  );
 
-  const aggregatedWildRows = useMemo<AggregatedWildSlot[]>(() => {
-    if (!location || !activeMethod) {
-      return [];
-    }
-    const rawEntries = location.encounters[activeMethod] ?? [];
-    const grouped = new Map<string, AggregatedWildSlot>();
+  const locationFilterOptions = useMemo(
+    () => buildLocationFilterOptions(allWildRows),
+    [allWildRows],
+  );
 
-    for (const entry of rawEntries) {
-      const normalizedConditions = [...entry.conditions].sort();
-      const groupKey = `${entry.pokemon_id}|${normalizedConditions.join(",")}`;
-      const existing = grouped.get(groupKey);
-      const displayName =
-        bundle.pokemon[entry.pokemon_id]?.display_name ?? entry.pokemon_id;
-
-      if (existing) {
-        existing.minLevel = Math.min(existing.minLevel, entry.min_level);
-        existing.maxLevel = Math.max(existing.maxLevel, entry.max_level);
-        existing.rate += entry.rate;
-      } else {
-        grouped.set(groupKey, {
-          key: groupKey,
-          pokemonId: entry.pokemon_id,
-          displayName,
-          minLevel: entry.min_level,
-          maxLevel: entry.max_level,
-          rate: entry.rate,
-          conditions: normalizedConditions,
-        });
+  const conditionFilterOptions = useMemo<ConditionBadge[]>(() => {
+    const map = new Map<string, ConditionBadge>();
+    for (const row of allWildRows) {
+      for (const badge of row.conditions) {
+        if (!map.has(badge.key)) {
+          map.set(badge.key, badge);
+        }
       }
     }
-
-    return Array.from(grouped.values()).sort(
-      (a, b) =>
-        b.rate - a.rate ||
-        a.minLevel - b.minLevel ||
-        a.displayName.localeCompare(b.displayName),
+    return Array.from(map.values()).sort((a, b) =>
+      a.label.localeCompare(b.label),
     );
-  }, [activeMethod, bundle.pokemon, location]);
+  }, [allWildRows]);
+
+  const hasStandardConditionRows = useMemo(
+    () => allWildRows.some((row) => row.conditions.length === 0),
+    [allWildRows],
+  );
+
+  const filteredAndSortedRows = useMemo(() => {
+    const query = pokemonQuery.trim().toLowerCase();
+
+    const filtered = allWildRows.filter((row) => {
+      if (query && !row.displayName.toLowerCase().includes(query)) {
+        return false;
+      }
+      if (!matchesLocationFilter(row, locationFilter)) {
+        return false;
+      }
+      if (conditionFilter === "standard") {
+        if (row.conditions.length > 0) return false;
+      } else if (conditionFilter !== "all") {
+        if (!row.conditions.some((c) => c.key === conditionFilter)) {
+          return false;
+        }
+      }
+      if (dupesClauseActive && newSpeciesOnly) {
+        if (findDupeEncounter(dexIndex, run.encounters, row.pokemonId)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    if (sortKey === "default") {
+      return filtered;
+    }
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "pokemon":
+          cmp = a.displayName.localeCompare(b.displayName);
+          break;
+        case "location":
+          cmp =
+            a.locationInfo.sortOrder - b.locationInfo.sortOrder ||
+            a.locationInfo.label.localeCompare(b.locationInfo.label) ||
+            (a.locationInfo.annotation ?? "").localeCompare(
+              b.locationInfo.annotation ?? "",
+            );
+          break;
+        case "minLevel":
+          cmp = a.minLevel - b.minLevel || a.maxLevel - b.maxLevel;
+          break;
+        case "maxLevel":
+          cmp = a.maxLevel - b.maxLevel || a.minLevel - b.minLevel;
+          break;
+        case "rate":
+          cmp = a.rate - b.rate;
+          break;
+      }
+      return cmp * dir || a.displayName.localeCompare(b.displayName);
+    });
+  }, [
+    allWildRows,
+    conditionFilter,
+    dexIndex,
+    dupesClauseActive,
+    locationFilter,
+    newSpeciesOnly,
+    pokemonQuery,
+    run.encounters,
+    sortDir,
+    sortKey,
+  ]);
+
+  const hasActiveFilters =
+    pokemonQuery.trim().length > 0 ||
+    locationFilter !== "all" ||
+    conditionFilter !== "all" ||
+    (dupesClauseActive && newSpeciesOnly);
+
+  function handleResetFilters(): void {
+    setPokemonQuery("");
+    setLocationFilter("all");
+    setConditionFilter("all");
+    setNewSpeciesOnly(false);
+  }
+
+  function handleToggleSort(column: Exclude<WildSortKey, "default">): void {
+    if (sortKey === column) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(column);
+      setSortDir(column === "rate" ? "desc" : "asc");
+    }
+  }
+
+  function renderSortIcon(column: Exclude<WildSortKey, "default">): ReactElement {
+    if (sortKey !== column) {
+      return (
+        <ArrowUpDown
+          className="h-3 w-3 text-slate-400 opacity-70"
+          aria-hidden="true"
+        />
+      );
+    }
+    return sortDir === "asc" ? (
+      <ArrowUp className="h-3 w-3 text-indigo-600" aria-hidden="true" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-indigo-600" aria-hidden="true" />
+    );
+  }
 
   if (!location) {
     return (
@@ -174,7 +247,6 @@ export function LocationView({
     encounterRecord?.pokemonSlug !== undefined
       ? bundle.pokemon[encounterRecord.pokemonSlug]
       : undefined;
-  const dupesClauseActive = run.rules.includes("dupes-clause");
 
   const visibleTrainerIds = filterTrainersForStarter(
     bundle,
@@ -317,9 +389,9 @@ export function LocationView({
       </header>
 
       {/* Wild Pokémon card */}
-      {methods.length > 0 && (
+      {allWildRows.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-900">Wild Pokémon</h2>
               {encounterRecord && (
@@ -330,101 +402,268 @@ export function LocationView({
               )}
             </div>
 
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="tablist"
-              aria-label="Encounter methods"
-            >
-              {methods.map((method) => {
-                const isActive = method === activeMethod;
-                return (
-                  <button
-                    key={method}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setSelectedMethod(method)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      isActive
-                        ? "bg-[#161e2e] text-white"
-                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    {formatMethodName(method)}
-                  </button>
-                );
-              })}
+            {hasActiveFilters && (
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <span>
+                  Showing{" "}
+                  <span className="font-semibold text-slate-700">
+                    {filteredAndSortedRows.length}
+                  </span>{" "}
+                  of {allWildRows.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  Reset
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Filter toolbar */}
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5">
+            <div className="relative min-w-[180px] flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={pokemonQuery}
+                onChange={(e) => setPokemonQuery(e.target.value)}
+                placeholder="Filter Pokémon..."
+                aria-label="Filter wild Pokémon by name"
+                className="w-full rounded-md border border-slate-200 bg-white py-1.5 pr-7 pl-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              />
+              {pokemonQuery && (
+                <button
+                  type="button"
+                  onClick={() => setPokemonQuery("")}
+                  aria-label="Clear Pokémon filter"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-600"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
             </div>
+
+            {locationFilterOptions.length > 1 && (
+              <select
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                aria-label="Filter by encounter location"
+                className="cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              >
+                <option value="all">All locations</option>
+                {locationFilterOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {conditionFilterOptions.length > 0 && (
+              <select
+                value={conditionFilter}
+                onChange={(e) => setConditionFilter(e.target.value)}
+                aria-label="Filter by encounter condition"
+                className="cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              >
+                <option value="all">All conditions</option>
+                {hasStandardConditionRows && (
+                  <option value="standard">Standard (Any)</option>
+                )}
+                {conditionFilterOptions.map((cond) => (
+                  <option key={cond.key} value={cond.key}>
+                    {cond.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {dupesClauseActive && (
+              <button
+                type="button"
+                onClick={() => setNewSpeciesOnly((prev) => !prev)}
+                aria-pressed={newSpeciesOnly}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+                  newSpeciesOnly
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-800"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                New species only
+              </button>
+            )}
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                  <th className="py-2.5 pr-4 font-medium">Pokémon</th>
-                  <th className="py-2.5 pr-4 font-medium">Levels</th>
+                  <th className="py-2.5 pr-4 font-medium">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort("pokemon")}
+                      className="inline-flex cursor-pointer items-center gap-1 transition hover:text-slate-800"
+                    >
+                      <span>Pokémon</span>
+                      {renderSortIcon("pokemon")}
+                    </button>
+                  </th>
+                  <th className="py-2.5 pr-4 font-medium">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort("location")}
+                      className="inline-flex cursor-pointer items-center gap-1 transition hover:text-slate-800"
+                    >
+                      <span>Location</span>
+                      {renderSortIcon("location")}
+                    </button>
+                  </th>
+                  <th className="py-2.5 pr-4 font-medium whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort("minLevel")}
+                      className="inline-flex cursor-pointer items-center gap-1 transition hover:text-slate-800"
+                    >
+                      <span>Min. Level</span>
+                      {renderSortIcon("minLevel")}
+                    </button>
+                  </th>
+                  <th className="py-2.5 pr-4 font-medium whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort("maxLevel")}
+                      className="inline-flex cursor-pointer items-center gap-1 transition hover:text-slate-800"
+                    >
+                      <span>Max Level</span>
+                      {renderSortIcon("maxLevel")}
+                    </button>
+                  </th>
                   <th className="py-2.5 pr-4 font-medium">Conditions</th>
-                  <th className="py-2.5 pr-4 font-medium">Rate</th>
+                  <th className="py-2.5 pr-4 font-medium">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort("rate")}
+                      className="inline-flex cursor-pointer items-center gap-1 transition hover:text-slate-800"
+                    >
+                      <span>Rate</span>
+                      {renderSortIcon("rate")}
+                    </button>
+                  </th>
                   {dupesClauseActive && (
                     <th className="py-2.5 font-medium">With the dupes clause</th>
                   )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {aggregatedWildRows.map((row) => {
-                  const dupe = dupesClauseActive
-                    ? findDupeEncounter(dexIndex, run.encounters, row.pokemonId)
-                    : null;
-                  const dupeSpecies =
-                    dupe?.pokemonSlug !== null && dupe?.pokemonSlug !== undefined
-                      ? bundle.pokemon[dupe.pokemonSlug]?.display_name ??
-                        dupe.pokemonSlug
-                      : undefined;
-                  const dupeLabel =
-                    dupe?.nickname.trim() || dupeSpecies || "already caught";
+                {filteredAndSortedRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={dupesClauseActive ? 7 : 6}
+                      className="py-8 text-center text-xs text-slate-500"
+                    >
+                      No wild Pokémon match the current filters.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredAndSortedRows.map((row) => {
+                    const dupe = dupesClauseActive
+                      ? findDupeEncounter(dexIndex, run.encounters, row.pokemonId)
+                      : null;
+                    const dupeSpecies =
+                      dupe?.pokemonSlug !== null &&
+                      dupe?.pokemonSlug !== undefined
+                        ? bundle.pokemon[dupe.pokemonSlug]?.display_name ??
+                          dupe.pokemonSlug
+                        : undefined;
+                    const dupeLabel =
+                      dupe?.nickname.trim() || dupeSpecies || "already caught";
 
-                  return (
-                    <tr key={row.key} className="align-middle">
-                      <td className="py-3 pr-4 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenTab("pokemon", row.pokemonId, row.displayName)
-                          }
-                          className="font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                        >
-                          {row.displayName}
-                        </button>
-                      </td>
-                      <td className="py-3 pr-4 whitespace-nowrap text-slate-700">
-                        {formatLevelRange(row.minLevel, row.maxLevel)}
-                      </td>
-                      <td className="py-3 pr-4 text-slate-700">
-                        {row.conditions.length === 0
-                          ? "Any"
-                          : row.conditions.map(formatCondition).join(", ")}
-                      </td>
-                      <td className="py-3 pr-4 whitespace-nowrap text-slate-700">
-                        {formatRate(row.rate)}
-                      </td>
-                      {dupesClauseActive && (
-                        <td className="py-3 whitespace-nowrap">
-                          {dupe ? (
-                            <span className="text-slate-500">
-                              {dupe.locationId === locationId
-                                ? `Dupe, caught here as ${dupeLabel}`
-                                : `Dupe, you have ${dupeLabel}`}
+                    return (
+                      <tr
+                        key={row.key}
+                        className="align-middle transition hover:bg-slate-50/70"
+                      >
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenTab(
+                                "pokemon",
+                                row.pokemonId,
+                                row.displayName,
+                              )
+                            }
+                            className="cursor-pointer font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 transition hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            {row.displayName}
+                          </button>
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${row.locationInfo.badgeClass}`}
+                            >
+                              {row.locationInfo.label}
                             </span>
+                            {row.locationInfo.annotation && (
+                              <span className="text-xs text-slate-500">
+                                {row.locationInfo.annotation}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap tabular-nums text-slate-700">
+                          {row.minLevel}
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap tabular-nums text-slate-700">
+                          {row.maxLevel}
+                        </td>
+                        <td className="py-3 pr-4">
+                          {row.conditions.length === 0 ? (
+                            <span className="text-xs text-slate-400">Any</span>
                           ) : (
-                            <span className="font-semibold text-slate-900">
-                              New species
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {row.conditions.map((cond) => (
+                                <span
+                                  key={cond.key}
+                                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${cond.badgeClass}`}
+                                >
+                                  {cond.label}
+                                </span>
+                              ))}
+                            </div>
                           )}
                         </td>
-                      )}
-                    </tr>
-                  );
-                })}
+                        <td className="py-3 pr-4 whitespace-nowrap tabular-nums text-slate-700">
+                          {formatRate(row.rate)}
+                        </td>
+                        {dupesClauseActive && (
+                          <td className="py-3 whitespace-nowrap">
+                            {dupe ? (
+                              <span className="text-slate-500">
+                                {dupe.locationId === locationId
+                                  ? `Dupe, caught here as ${dupeLabel}`
+                                  : `Dupe, you have ${dupeLabel}`}
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-slate-900">
+                                New species
+                              </span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
