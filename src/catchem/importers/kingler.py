@@ -502,6 +502,10 @@ def _parse_trainer_label(label: str) -> tuple[str, str]:
             if boundary.isspace():
                 remainder = cleaned[len(prefix) :].strip()
                 if remainder:
+                    # Keep the class prefix in the display name when the remainder starts with a
+                    # number (e.g. "Rival 2 (Chimchar, R203)" or "Galactic Grunt 1").
+                    if remainder[0].isdigit():
+                        return (prefix, cleaned)
                     return (prefix, remainder)
     return ("", cleaned)
 
