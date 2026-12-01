@@ -609,7 +609,14 @@ function AppContent(): ReactElement {
   return (
     <>
       {activeRun && bundle ? (
-        <TabProvider runId={activeRun.id} gameId={bundle.meta.id} resolveLabel={resolveLabel}>
+        <TabProvider
+          runId={activeRun.id}
+          gameId={bundle.meta.id}
+          resolveLabel={resolveLabel}
+          onLongPressNewTab={(tab) =>
+            showToast("info", `Opened ${tab.label} in new tab`)
+          }
+        >
           <WorkspaceShell
             bundle={bundle}
             catalog={catalog}

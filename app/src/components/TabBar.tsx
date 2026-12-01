@@ -101,8 +101,8 @@ export function TabBar({
               onClick={() => onActivate(tab.id)}
               aria-current={isActive ? "page" : undefined}
               title={tab.kind === "run" ? "Jump to Run tab (R)" : undefined}
-              className={`flex items-center gap-1.5 py-1.5 text-xs whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                canClose ? "pl-3 pr-1.5" : "px-3.5"
+              className={`flex items-center gap-1.5 py-2 text-xs whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:py-1.5 ${
+                canClose ? "pl-3 pr-1 sm:pr-1.5" : "px-3.5"
               }`}
             >
               {renderTabIcon(tab.kind)}
@@ -118,9 +118,9 @@ export function TabBar({
                 }}
                 aria-label={`Close ${tab.label} tab`}
                 title="Close tab (X)"
-                className="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded text-slate-400 transition hover:bg-slate-200/80 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded text-slate-400 transition hover:bg-slate-200/80 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:mr-1.5 sm:h-4 sm:w-4"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
               </button>
             )}
           </div>
