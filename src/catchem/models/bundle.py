@@ -203,6 +203,16 @@ class EncounterEntry(BaseModel):
     conditions: list[str] = Field(default_factory=list)
 
 
+class LocationAreaEntry(BaseModel):
+    """Named sub-area of a location (e.g. South/North, 1F/B1F) with its own encounter tables."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    encounters: dict[str, list[EncounterEntry]] = Field(default_factory=dict)
+
+
 class LocationEntry(BaseModel):
     """Route, city, or dungeon location with encounters, adjacency, and trainers."""
 
@@ -213,6 +223,7 @@ class LocationEntry(BaseModel):
     is_encounter_area: bool = True
     nearby: list[NearbyLocation] = Field(default_factory=list)
     encounters: dict[str, list[EncounterEntry]] = Field(default_factory=dict)
+    areas: list[LocationAreaEntry] = Field(default_factory=list)
     trainer_ids: list[str] = Field(default_factory=list)
 
 

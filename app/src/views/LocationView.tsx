@@ -15,6 +15,7 @@ import {
   filterTrainersForStarter,
   findDupeEncounter,
   formatTrainerDisplayName,
+  getLocationEncounterAreas,
   type DerivedDexIndex,
 } from "../data/dex";
 import {
@@ -73,6 +74,28 @@ export function LocationView({
   const location = bundle.locations[locationId];
   const dupesClauseActive = run.rules.includes("dupes-clause");
 
+  const areas = useMemo(
+    () => (location ? getLocationEncounterAreas(location) : []),
+    [location],
+  );
+
+  const [selectedAreaId, setSelectedAreaId] = useState<string>(
+    areas[0]?.id ?? "",
+  );
+
+  useEffect(() => {
+    if (areas.length === 0) {
+      setSelectedAreaId("");
+      return;
+    }
+    if (!areas.some((area) => area.id === selectedAreaId)) {
+      setSelectedAreaId(areas[0].id);
+    }
+  }, [locationId, areas, selectedAreaId]);
+
+  const activeArea =
+    areas.find((area) => area.id === selectedAreaId) ?? areas[0] ?? null;
+
   const [pokemonQuery, setPokemonQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("all");
   const [conditionFilter, setConditionFilter] = useState("all");
@@ -89,9 +112,14 @@ export function LocationView({
     setSortDir("asc");
   }, [locationId]);
 
+  useEffect(() => {
+    setLocationFilter("all");
+    setConditionFilter("all");
+  }, [activeArea?.id]);
+
   const allWildRows = useMemo(
-    () => buildAggregatedWildRows(location, bundle.pokemon),
-    [location, bundle.pokemon],
+    () => buildAggregatedWildRows(activeArea, bundle.pokemon),
+    [activeArea, bundle.pokemon],
   );
 
   const locationFilterOptions = useMemo(
@@ -389,7 +417,7 @@ export function LocationView({
       </header>
 
       {/* Wild Pokémon card */}
-      {allWildRows.length > 0 && (
+      {areas.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -422,6 +450,52 @@ export function LocationView({
               </div>
             )}
           </div>
+
+          {areas.length > 1 && activeArea && (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-500">Area</span>
+              {areas.length <= 4 ? (
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="tablist"
+                  aria-label="Sub-areas"
+                >
+                  {areas.map((area) => {
+                    const isActive = area.id === activeArea.id;
+                    return (
+                      <button
+                        key={area.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => setSelectedAreaId(area.id)}
+                        className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          isActive
+                            ? "bg-indigo-50 text-indigo-800 ring-1 ring-inset ring-indigo-200"
+                            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {area.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <select
+                  aria-label="Sub-area"
+                  value={activeArea.id}
+                  onChange={(e) => setSelectedAreaId(e.target.value)}
+                  className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 transition hover:border-slate-300 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                >
+                  {areas.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
 
           {/* Filter toolbar */}
           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5">

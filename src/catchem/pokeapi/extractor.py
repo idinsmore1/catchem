@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,7 @@ from catchem.models.bundle import (
     ItemEntry,
     Learnset,
     LevelUpMove,
+    LocationAreaEntry,
     LocationEntry,
     MoveCategory,
     MoveEntry,
@@ -901,6 +903,77 @@ def _extract_pokemon(
     return pokemon_out, pokemon_id_to_slug
 
 
+_DEFAULT_OFF_CONDITIONS: frozenset[str] = frozenset(
+    {
+        "swarm-no",
+        "radar-off",
+        "slot2-none",
+        "radio-off",
+        "story-progress-none",
+        "other-none",
+        "item-none",
+    }
+)
+
+_AREA_PAREN_RE = re.compile(r"\(([^()]+)\)\s*$")
+_FLOOR_TOKEN_RE = re.compile(r"^b?\d+f$", re.IGNORECASE)
+
+
+def _capitalize_first(text: str) -> str:
+    if not text:
+        return text
+    return text[0].upper() + text[1:]
+
+
+def _format_area_name(area_ident: str, area_prose: str | None, location_name: str) -> str:
+    """Derive a concise display name for a sub-area within a multi-area location."""
+    if area_prose:
+        cleaned_prose = area_prose.replace("Road ", "Route ").strip()
+        paren_match = _AREA_PAREN_RE.search(cleaned_prose)
+        if paren_match:
+            inner = paren_match.group(1).strip()
+            if inner:
+                return _capitalize_first(inner)
+
+        if cleaned_prose.lower() == location_name.lower():
+            return "Main"
+
+        prefix = f"{location_name} "
+        if cleaned_prose.lower().startswith(prefix.lower()):
+            suffix = cleaned_prose[len(prefix) :].strip()
+            if suffix.lower() == "area":
+                return "Main Area"
+            if suffix:
+                return _capitalize_first(suffix)
+
+        return cleaned_prose
+
+    if not area_ident:
+        return "Main"
+
+    parts = []
+    for token in area_ident.split("-"):
+        if not token:
+            continue
+        if _FLOOR_TOKEN_RE.match(token):
+            parts.append(token.upper())
+        else:
+            parts.append(token.capitalize())
+    return " ".join(parts) if parts else "Main"
+
+
+def _sort_encounter_methods(
+    method_map: dict[str, list[EncounterEntry]],
+) -> dict[str, list[EncounterEntry]]:
+    sorted_methods: dict[str, list[EncounterEntry]] = {}
+    for method, entries in method_map.items():
+        sorted_methods[method] = sorted(
+            entries,
+            key=lambda e: (-e.rate, e.pokemon_id, e.min_level),
+        )
+    return sorted_methods
+
+
 def _extract_locations(
     loader: PokeApiCsvLoader,
     ctx: _GameContext,
@@ -908,7 +981,8 @@ def _extract_locations(
     location_names: dict[str, str],
     location_slugs: dict[str, str],
 ) -> dict[str, LocationEntry]:
-    area_to_location_id = {r["id"]: r["location_id"] for r in loader.read_csv("location_areas.csv")}
+    area_rows = {r["id"]: r for r in loader.read_csv("location_areas.csv")}
+    area_prose = _load_english_names(loader, "location_area_prose.csv", "location_area_id")
     slots = {r["id"]: r for r in loader.read_csv("encounter_slots.csv")}
     methods = {r["id"]: r["identifier"] for r in loader.read_csv("encounter_methods.csv")}
     cond_values = {
@@ -918,13 +992,14 @@ def _extract_locations(
     conds_by_encounter: dict[str, list[str]] = defaultdict(list)
     for row in loader.read_csv("encounter_condition_value_map.csv"):
         cond_slug = cond_values.get(row["encounter_condition_value_id"])
-        if cond_slug is not None:
+        if cond_slug is not None and cond_slug not in _DEFAULT_OFF_CONDITIONS:
             conds_by_encounter[row["encounter_id"]].append(cond_slug)
 
-    # Aggregate per (loc_slug, method, poke_slug, conditions) -> [min_lvl, max_lvl, rate]
+    # Aggregate per (area_id, method, poke_slug, conditions) -> [min_lvl, max_lvl, rate]
     AggKey = tuple[str, str, str, tuple[str, ...]]
     agg: dict[AggKey, list[int]] = {}
     loc_slug_to_id: dict[str, str] = {}
+    area_ids_by_loc_slug: dict[str, set[str]] = defaultdict(set)
 
     for row in loader.read_csv("encounters.csv"):
         if row["version_id"] != ctx.version_id:
@@ -932,9 +1007,11 @@ def _extract_locations(
         poke_slug = pokemon_id_to_slug.get(row["pokemon_id"])
         if poke_slug is None:
             continue
-        loc_id = area_to_location_id.get(row["location_area_id"])
-        if loc_id is None:
+        area_id = row["location_area_id"]
+        area_row = area_rows.get(area_id)
+        if area_row is None:
             continue
+        loc_id = area_row["location_id"]
         loc_slug = location_slugs.get(loc_id)
         if loc_slug is None:
             continue
@@ -950,7 +1027,8 @@ def _extract_locations(
         conditions = tuple(sorted(set(conds_by_encounter.get(row["id"], []))))
 
         loc_slug_to_id[loc_slug] = loc_id
-        key: AggKey = (loc_slug, method, poke_slug, conditions)
+        area_ids_by_loc_slug[loc_slug].add(area_id)
+        key: AggKey = (area_id, method, poke_slug, conditions)
         existing = agg.get(key)
         if existing is None:
             agg[key] = [min_lvl, max_lvl, min(100, rarity)]
@@ -959,11 +1037,11 @@ def _extract_locations(
             existing[1] = max(existing[1], max_lvl)
             existing[2] = min(100, existing[2] + rarity)
 
-    encounters_by_loc_method: dict[str, dict[str, list[EncounterEntry]]] = defaultdict(
+    encounters_by_area_method: dict[str, dict[str, list[EncounterEntry]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    for (loc_slug, method, poke_slug, conditions), (min_lvl, max_lvl, rate) in agg.items():
-        encounters_by_loc_method[loc_slug][method].append(
+    for (area_id, method, poke_slug, conditions), (min_lvl, max_lvl, rate) in agg.items():
+        encounters_by_area_method[area_id][method].append(
             EncounterEntry(
                 pokemon_id=poke_slug,
                 min_level=min_lvl,
@@ -973,20 +1051,48 @@ def _extract_locations(
             )
         )
 
+    def _area_sort_key(aid: str) -> tuple[int, int, int]:
+        ar = area_rows[aid]
+        is_sub = 0 if not ar["identifier"] else 1
+        gi = int(ar["game_index"]) if ar["game_index"] else 0
+        return (is_sub, gi if gi > 0 else 999999, int(aid))
+
     locations_out: dict[str, LocationEntry] = {}
-    for loc_slug, method_map in encounters_by_loc_method.items():
+    for loc_slug, area_ids in area_ids_by_loc_slug.items():
         loc_id = loc_slug_to_id[loc_slug]
-        sorted_methods: dict[str, list[EncounterEntry]] = {}
-        for method, entries in method_map.items():
-            sorted_methods[method] = sorted(
-                entries,
-                key=lambda e: (-e.rate, e.pokemon_id, e.min_level),
+        loc_name = location_names.get(loc_id, humanize_slug(loc_slug))
+        ordered_area_ids = sorted(area_ids, key=_area_sort_key)
+
+        if len(ordered_area_ids) == 1:
+            sole_area_id = ordered_area_ids[0]
+            locations_out[loc_slug] = LocationEntry(
+                name=loc_name,
+                is_encounter_area=True,
+                encounters=_sort_encounter_methods(encounters_by_area_method[sole_area_id]),
             )
-        locations_out[loc_slug] = LocationEntry(
-            name=location_names.get(loc_id, humanize_slug(loc_slug)),
-            is_encounter_area=True,
-            encounters=sorted_methods,
-        )
+        else:
+            area_entries: list[LocationAreaEntry] = []
+            used_ids: set[str] = set()
+            for aid in ordered_area_ids:
+                ar = area_rows[aid]
+                ident = ar["identifier"]
+                area_slug = ident if ident else "main"
+                if area_slug in used_ids:
+                    area_slug = f"{area_slug}-{aid}"
+                used_ids.add(area_slug)
+                area_entries.append(
+                    LocationAreaEntry(
+                        id=area_slug,
+                        name=_format_area_name(ident, area_prose.get(aid), loc_name),
+                        encounters=_sort_encounter_methods(encounters_by_area_method[aid]),
+                    )
+                )
+            locations_out[loc_slug] = LocationEntry(
+                name=loc_name,
+                is_encounter_area=True,
+                encounters={},
+                areas=area_entries,
+            )
 
     return locations_out
 

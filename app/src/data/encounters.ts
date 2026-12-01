@@ -1,5 +1,5 @@
 import { formatMethodName } from "./dex";
-import type { GameBundle, LocationEntry } from "../types/bundle";
+import type { EncounterEntry, GameBundle } from "../types/bundle";
 
 export interface ConditionBadge {
   key: string;
@@ -336,21 +336,21 @@ export function formatConditionBadge(raw: string): ConditionBadge | null {
  * and deduplicating redundant GBA-slot fallback entries.
  */
 export function buildAggregatedWildRows(
-  location: LocationEntry | undefined,
+  source: { encounters: Record<string, EncounterEntry[]> } | null | undefined,
   pokemonMap: GameBundle["pokemon"],
 ): AggregatedWildRow[] {
-  if (!location) {
+  if (!source) {
     return [];
   }
 
-  const methods = Object.keys(location.encounters).sort(
+  const methods = Object.keys(source.encounters).sort(
     (a, b) => getMethodSortOrder(a) - getMethodSortOrder(b) || a.localeCompare(b),
   );
 
   const allRows: AggregatedWildRow[] = [];
 
   for (const method of methods) {
-    const rawEntries = location.encounters[method] ?? [];
+    const rawEntries = source.encounters[method] ?? [];
     const locationInfo = getLocationMethodInfo(method);
 
     // Track `slot2-none` signatures so redundant `slot2-<game>` fallback rows

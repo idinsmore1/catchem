@@ -475,7 +475,10 @@ export function buildOmnisearchIndex(bundle: GameBundle): OmnisearchIndex {
   for (const [slug, loc] of Object.entries(bundle.locations)) {
     const hasWildEncounters =
       loc.is_encounter_area ||
-      Object.values(loc.encounters).some((entries) => entries.length > 0);
+      Object.values(loc.encounters).some((entries) => entries.length > 0) ||
+      (loc.areas ?? []).some((area) =>
+        Object.values(area.encounters).some((entries) => entries.length > 0),
+      );
     const trainerCount = loc.trainer_ids.length;
     const parts: string[] = [];
     if (hasWildEncounters) {

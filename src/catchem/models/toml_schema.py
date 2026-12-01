@@ -9,6 +9,7 @@ from catchem.models.bundle import (
     EncounterEntry,
     EvolutionStep,
     LevelUpMove,
+    LocationAreaEntry,
     MoveCategory,
     NearbyLocation,
     TrainerPokemon,
@@ -132,6 +133,7 @@ class LocationPatchToml(BaseModel):
     is_encounter_area: bool | None = None
     nearby: list[NearbyLocation] | None = None
     encounters: dict[str, list[EncounterEntry]] | None = None
+    areas: list[LocationAreaEntry] | None = None
     trainer_ids: list[str] | None = None
 
 
