@@ -313,4 +313,69 @@ describe("encodeTabHash / decodeTabHash and tabReducer", () => {
     expect(state.tabs).toHaveLength(2);
     expect(state.activeTabId).toBe(starlyTab.id);
   });
+
+  it("replaces active non-Run tab in place when replaceActive is true, but preserves pinned Run tab", () => {
+    const starlyTab: TabDescriptor = {
+      id: makeTabId("pokemon", "starly"),
+      kind: "pokemon",
+      slug: "starly",
+      label: "Starly",
+    };
+    const roarkTab: TabDescriptor = {
+      id: makeTabId("trainer", "leader-roark"),
+      kind: "trainer",
+      slug: "leader-roark",
+      label: "Roark",
+    };
+    const scizorTab: TabDescriptor = {
+      id: makeTabId("pokemon", "scizor"),
+      kind: "pokemon",
+      slug: "scizor",
+      label: "Scizor",
+    };
+
+    // From pinned Run tab, replaceActive still opens a new tab instead of overwriting Run
+    let state = tabReducer(INITIAL_TAB_STATE, {
+      type: "OPEN_TAB",
+      tab: starlyTab,
+      replaceActive: true,
+    });
+    expect(state.tabs.map((t) => t.id)).toEqual([RUN_TAB.id, starlyTab.id]);
+    expect(state.activeTabId).toBe(starlyTab.id);
+
+    // From non-Run tab (Starly), replaceActive switches that tab in place to Roark
+    state = tabReducer(state, {
+      type: "OPEN_TAB",
+      tab: roarkTab,
+      replaceActive: true,
+    });
+    expect(state.tabs.map((t) => t.id)).toEqual([RUN_TAB.id, roarkTab.id]);
+    expect(state.activeTabId).toBe(roarkTab.id);
+
+    // Explicit new tab (replaceActive: false) appends a separate tab
+    state = tabReducer(state, {
+      type: "OPEN_TAB",
+      tab: scizorTab,
+      replaceActive: false,
+    });
+    expect(state.tabs.map((t) => t.id)).toEqual([
+      RUN_TAB.id,
+      roarkTab.id,
+      scizorTab.id,
+    ]);
+    expect(state.activeTabId).toBe(scizorTab.id);
+
+    // Clicking an already-open tab with replaceActive activates it without deleting the current tab
+    state = tabReducer(state, {
+      type: "OPEN_TAB",
+      tab: roarkTab,
+      replaceActive: true,
+    });
+    expect(state.tabs.map((t) => t.id)).toEqual([
+      RUN_TAB.id,
+      roarkTab.id,
+      scizorTab.id,
+    ]);
+    expect(state.activeTabId).toBe(roarkTab.id);
+  });
 });

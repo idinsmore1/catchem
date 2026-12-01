@@ -109,7 +109,7 @@ export function decodeTabHash(
 }
 
 export type TabAction =
-  | { type: "OPEN_TAB"; tab: TabDescriptor }
+  | { type: "OPEN_TAB"; tab: TabDescriptor; replaceActive?: boolean }
   | { type: "ACTIVATE_TAB"; tabId: string }
   | { type: "CLOSE_TAB"; tabId: string }
   | { type: "RESTORE_STATE"; state: TabWorkspaceState }
@@ -169,6 +169,21 @@ export function tabReducer(
           tabs: nextTabs,
           activeTabId: incoming.id,
         };
+      }
+
+      if (action.replaceActive && state.activeTabId !== RUN_TAB.id) {
+        const activeIndex = state.tabs.findIndex(
+          (t) => t.id === state.activeTabId,
+        );
+        if (activeIndex !== -1) {
+          const nextTabs = state.tabs.map((t, i) =>
+            i === activeIndex ? incoming : t,
+          );
+          return {
+            tabs: nextTabs,
+            activeTabId: incoming.id,
+          };
+        }
       }
 
       return {
@@ -364,11 +379,20 @@ export interface TabProviderProps {
   children: ReactNode;
 }
 
+export interface OpenTabOptions {
+  newTab?: boolean;
+}
+
 export interface TabStoreContextValue {
   tabs: TabDescriptor[];
   activeTab: TabDescriptor;
   activeTabId: string;
-  openTab: (kind: TabKind, slug: string, label: string) => void;
+  openTab: (
+    kind: TabKind,
+    slug: string,
+    label: string,
+    options?: OpenTabOptions,
+  ) => void;
   activateTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
   openRunTab: () => void;
@@ -395,6 +419,34 @@ export function TabProvider({
 
   const workspaceRef = useRef(internalState.workspace);
   workspaceRef.current = internalState.workspace;
+
+  const newTabModifierHeldRef = useRef(false);
+
+  // Track modifier keys (Cmd / Ctrl / Alt) globally so holding any of them while
+  // clicking any entity link opens it in a new tab without colliding with browser defaults.
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const syncModifier = (event: KeyboardEvent | MouseEvent): void => {
+      newTabModifierHeldRef.current =
+        event.metaKey || event.ctrlKey || event.altKey;
+    };
+    const resetModifier = (): void => {
+      newTabModifierHeldRef.current = false;
+    };
+
+    window.addEventListener("mousedown", syncModifier, true);
+    window.addEventListener("keydown", syncModifier, true);
+    window.addEventListener("keyup", syncModifier, true);
+    window.addEventListener("blur", resetModifier);
+    return () => {
+      window.removeEventListener("mousedown", syncModifier, true);
+      window.removeEventListener("keydown", syncModifier, true);
+      window.removeEventListener("keyup", syncModifier, true);
+      window.removeEventListener("blur", resetModifier);
+    };
+  }, []);
 
   const initialHashRef = useRef<string>(
     typeof window !== "undefined" ? window.location.hash : "",
@@ -490,7 +542,11 @@ export function TabProvider({
         if (eventState.tab.kind === "run" || eventState.tab.id === RUN_TAB.id) {
           dispatch({ type: "ACTIVATE_TAB", tabId: RUN_TAB.id });
         } else {
-          dispatch({ type: "OPEN_TAB", tab: eventState.tab });
+          dispatch({
+            type: "OPEN_TAB",
+            tab: eventState.tab,
+            replaceActive: true,
+          });
         }
         return;
       }
@@ -516,6 +572,7 @@ export function TabProvider({
           slug: decoded.slug,
           label,
         },
+        replaceActive: true,
       });
     };
 
@@ -526,7 +583,12 @@ export function TabProvider({
   }, [runId, gameId]);
 
   const openTab = useCallback(
-    (kind: TabKind, slug: string, label: string): void => {
+    (
+      kind: TabKind,
+      slug: string,
+      label: string,
+      options?: OpenTabOptions,
+    ): void => {
       const tab: TabDescriptor =
         kind === "run"
           ? RUN_TAB
@@ -537,14 +599,22 @@ export function TabProvider({
               label,
             };
 
+      const openInNewTab =
+        Boolean(options?.newTab) || newTabModifierHeldRef.current;
+      const replaceActive = !openInNewTab;
+
       const current = workspaceRef.current;
-      const next = tabReducer(current, { type: "OPEN_TAB", tab });
+      const next = tabReducer(current, {
+        type: "OPEN_TAB",
+        tab,
+        replaceActive,
+      });
       if (next === current) {
         return;
       }
 
       workspaceRef.current = next;
-      dispatch({ type: "OPEN_TAB", tab });
+      dispatch({ type: "OPEN_TAB", tab, replaceActive });
 
       if (next.activeTabId !== current.activeTabId) {
         pushTabHistory(tab, runId, gameId);

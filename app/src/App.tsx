@@ -94,6 +94,7 @@ function WorkspaceShell({
     trainerQueue?: CalcTrainerQueue | null;
   }>({ trainerId: null });
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchOpensNewTab, setSearchOpensNewTab] = useState(false);
   const [encounterModalLocationId, setEncounterModalLocationId] = useState<string | null>(null);
   const [setModalLocationId, setSetModalLocationId] = useState<string | null>(null);
 
@@ -198,10 +199,11 @@ function WorkspaceShell({
 
   const handleOpenTabAndReturnToTracker = useCallback(
     (kind: TabKind, slug: string, label: string) => {
-      openTab(kind, slug, label);
+      openTab(kind, slug, label, searchOpensNewTab ? { newTab: true } : undefined);
+      setSearchOpensNewTab(false);
       setWorkspaceMode("tracker");
     },
-    [openTab],
+    [openTab, searchOpensNewTab],
   );
 
   const renderActiveView = (): ReactElement => {
@@ -320,7 +322,10 @@ function WorkspaceShell({
             activeTabId={activeTabId}
             onActivate={activateTab}
             onClose={closeTab}
-            onOpenSearch={() => setIsSearchOpen(true)}
+            onOpenSearch={() => {
+              setSearchOpensNewTab(true);
+              setIsSearchOpen(true);
+            }}
           />
 
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
@@ -366,7 +371,10 @@ function WorkspaceShell({
         omnisearchIndex={omnisearchIndex}
         nextBossId={nextBoss?.id ?? null}
         onSelect={handleOpenTabAndReturnToTracker}
-        onClose={() => setIsSearchOpen(false)}
+        onClose={() => {
+          setIsSearchOpen(false);
+          setSearchOpensNewTab(false);
+        }}
       />
 
       {encounterModalLocationId !== null && (
