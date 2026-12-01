@@ -237,7 +237,7 @@ export function PokemonView({
       {/* 1. Top Hero Header */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="flex min-w-0 flex-row items-start gap-4">
             <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-indigo-200/70 bg-indigo-50/70">
               <PokemonSprite meta={bundle.meta} pokemon={pokemon} size={80} />
             </div>
