@@ -11,6 +11,7 @@ import { PokemonBoxIcon } from "./PokemonSprite";
 import {
   findDupeEncounter,
   getLocationDisplayName,
+  getLocationEncounterAreas,
   type DerivedDexIndex,
 } from "../data/dex";
 import { getPokemonSpriteUrls } from "../data/sprites";
@@ -195,17 +196,19 @@ export function EncounterModal({
       { minLevel: number; maxLevel: number }
     >();
 
-    for (const entries of Object.values(location.encounters)) {
-      for (const entry of entries) {
-        const current = bySlug.get(entry.pokemon_id);
-        if (current) {
-          current.minLevel = Math.min(current.minLevel, entry.min_level);
-          current.maxLevel = Math.max(current.maxLevel, entry.max_level);
-        } else {
-          bySlug.set(entry.pokemon_id, {
-            minLevel: entry.min_level,
-            maxLevel: entry.max_level,
-          });
+    for (const area of getLocationEncounterAreas(location)) {
+      for (const entries of Object.values(area.encounters)) {
+        for (const entry of entries) {
+          const current = bySlug.get(entry.pokemon_id);
+          if (current) {
+            current.minLevel = Math.min(current.minLevel, entry.min_level);
+            current.maxLevel = Math.max(current.maxLevel, entry.max_level);
+          } else {
+            bySlug.set(entry.pokemon_id, {
+              minLevel: entry.min_level,
+              maxLevel: entry.max_level,
+            });
+          }
         }
       }
     }

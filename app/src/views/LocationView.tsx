@@ -5,6 +5,7 @@ import {
   findDupeEncounter,
   formatMethodName,
   formatTrainerDisplayName,
+  getLocationEncounterAreas,
   type DerivedDexIndex,
 } from "../data/dex";
 import type { GameBundle, NearbyLocation } from "../types/bundle";
@@ -35,7 +36,24 @@ interface AggregatedWildSlot {
   conditions: string[];
 }
 
+const CONDITION_LABELS: Record<string, string> = {
+  "time-morning": "Morning",
+  "time-day": "Day",
+  "time-night": "Night",
+  "radar-on": "Poké Radar",
+  "swarm-yes": "Swarm",
+  "slot2-ruby": "Dual-Slot (Ruby)",
+  "slot2-sapphire": "Dual-Slot (Sapphire)",
+  "slot2-emerald": "Dual-Slot (Emerald)",
+  "slot2-firered": "Dual-Slot (FireRed)",
+  "slot2-leafgreen": "Dual-Slot (LeafGreen)",
+};
+
 function formatCondition(condition: string): string {
+  const mapped = CONDITION_LABELS[condition];
+  if (mapped) {
+    return mapped;
+  }
   return condition
     .split(/[-_]+/)
     .filter((part) => part.length > 0)
@@ -71,8 +89,30 @@ export function LocationView({
 }: LocationViewProps): ReactElement {
   const location = bundle.locations[locationId];
 
+  const areas = useMemo(
+    () => (location ? getLocationEncounterAreas(location) : []),
+    [location],
+  );
+
+  const [selectedAreaId, setSelectedAreaId] = useState<string>(
+    areas[0]?.id ?? "",
+  );
+
+  useEffect(() => {
+    if (areas.length === 0) {
+      setSelectedAreaId("");
+      return;
+    }
+    if (!areas.some((area) => area.id === selectedAreaId)) {
+      setSelectedAreaId(areas[0].id);
+    }
+  }, [locationId, areas, selectedAreaId]);
+
+  const activeArea =
+    areas.find((area) => area.id === selectedAreaId) ?? areas[0] ?? null;
+
   const methods = useMemo(() => {
-    if (!location) return [];
+    if (!activeArea) return [];
     const METHOD_ORDER = [
       "grass",
       "walk",
@@ -86,7 +126,7 @@ export function LocationView({
       "headbutt",
       "gift",
     ];
-    const keys = Object.keys(location.encounters);
+    const keys = Object.keys(activeArea.encounters);
     return keys.sort((a, b) => {
       const idxA = METHOD_ORDER.indexOf(a);
       const idxB = METHOD_ORDER.indexOf(b);
@@ -95,7 +135,7 @@ export function LocationView({
       if (idxB !== -1) return 1;
       return a.localeCompare(b);
     });
-  }, [location]);
+  }, [activeArea]);
 
   const [selectedMethod, setSelectedMethod] = useState<string>(methods[0] ?? "");
 
@@ -107,17 +147,17 @@ export function LocationView({
     if (!methods.includes(selectedMethod)) {
       setSelectedMethod(methods[0]);
     }
-  }, [locationId, methods, selectedMethod]);
+  }, [locationId, activeArea?.id, methods, selectedMethod]);
 
   const activeMethod = methods.includes(selectedMethod)
     ? selectedMethod
     : (methods[0] ?? "");
 
   const aggregatedWildRows = useMemo<AggregatedWildSlot[]>(() => {
-    if (!location || !activeMethod) {
+    if (!activeArea || !activeMethod) {
       return [];
     }
-    const rawEntries = location.encounters[activeMethod] ?? [];
+    const rawEntries = activeArea.encounters[activeMethod] ?? [];
     const grouped = new Map<string, AggregatedWildSlot>();
 
     for (const entry of rawEntries) {
@@ -150,7 +190,7 @@ export function LocationView({
         a.minLevel - b.minLevel ||
         a.displayName.localeCompare(b.displayName),
     );
-  }, [activeMethod, bundle.pokemon, location]);
+  }, [activeArea, activeMethod, bundle.pokemon]);
 
   if (!location) {
     return (
@@ -356,6 +396,52 @@ export function LocationView({
               })}
             </div>
           </div>
+
+          {areas.length > 1 && activeArea && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
+              <span className="text-xs font-medium text-slate-500">Area</span>
+              {areas.length <= 4 ? (
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="tablist"
+                  aria-label="Sub-areas"
+                >
+                  {areas.map((area) => {
+                    const isActive = area.id === activeArea.id;
+                    return (
+                      <button
+                        key={area.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => setSelectedAreaId(area.id)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          isActive
+                            ? "bg-indigo-50 text-indigo-800 ring-1 ring-inset ring-indigo-200"
+                            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {area.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <select
+                  aria-label="Sub-area"
+                  value={activeArea.id}
+                  onChange={(e) => setSelectedAreaId(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 transition hover:border-slate-300 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                >
+                  {areas.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">

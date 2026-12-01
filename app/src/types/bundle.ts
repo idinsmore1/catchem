@@ -133,12 +133,19 @@ export interface EncounterEntry {
   conditions: string[];
 }
 
+export interface LocationAreaEntry {
+  id: string;
+  name: string;
+  encounters: Record<string, EncounterEntry[]>;
+}
+
 export interface LocationEntry {
   name: string;
   story_order: number | null;
   is_encounter_area: boolean;
   nearby: NearbyLocation[];
   encounters: Record<string, EncounterEntry[]>;
+  areas?: LocationAreaEntry[];
   trainer_ids: string[];
 }
 

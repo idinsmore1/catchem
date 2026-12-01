@@ -1,6 +1,7 @@
 import type {
   EvolutionStep,
   GameBundle,
+  LocationAreaEntry,
   LocationEntry,
   TrainerEntry,
 } from "../types/bundle";
@@ -71,6 +72,35 @@ function toTitleCase(slug: string): string {
     .join(" ");
 }
 
+/**
+ * Return the encounter sub-areas for a location. Multi-area locations (e.g.
+ * Route 204 North/South, Mt. Coronet floors) expose distinct `areas`; single-area
+ * locations fall back to a single implicit area backed by `location.encounters`.
+ */
+export function getLocationEncounterAreas(
+  location: LocationEntry,
+): LocationAreaEntry[] {
+  if (location.areas && location.areas.length > 0) {
+    return location.areas;
+  }
+  if (Object.keys(location.encounters).length > 0) {
+    return [
+      {
+        id: "default",
+        name: location.name,
+        encounters: location.encounters,
+      },
+    ];
+  }
+  return [];
+}
+
+export function hasLocationEncounters(location: LocationEntry): boolean {
+  return getLocationEncounterAreas(location).some((area) =>
+    Object.values(area.encounters).some((entries) => entries.length > 0),
+  );
+}
+
 function buildPokemonLocations(
   bundle: GameBundle,
 ): Record<string, PokemonLocationAppearance[]> {
@@ -90,28 +120,30 @@ function buildPokemonLocations(
   }
 
   for (const [locationId, location] of Object.entries(bundle.locations)) {
-    for (const [method, entries] of Object.entries(location.encounters)) {
-      for (const entry of entries) {
-        let locMap = byPokemonAndLocation.get(entry.pokemon_id);
-        if (!locMap) {
-          locMap = new Map();
-          byPokemonAndLocation.set(entry.pokemon_id, locMap);
-        }
+    for (const area of getLocationEncounterAreas(location)) {
+      for (const [method, entries] of Object.entries(area.encounters)) {
+        for (const entry of entries) {
+          let locMap = byPokemonAndLocation.get(entry.pokemon_id);
+          if (!locMap) {
+            locMap = new Map();
+            byPokemonAndLocation.set(entry.pokemon_id, locMap);
+          }
 
-        const existing = locMap.get(locationId);
-        if (existing) {
-          existing.methods.add(method);
-          existing.minLevel = Math.min(existing.minLevel, entry.min_level);
-          existing.maxLevel = Math.max(existing.maxLevel, entry.max_level);
-        } else {
-          locMap.set(locationId, {
-            locationId,
-            locationName: location.name,
-            storyOrder: location.story_order,
-            methods: new Set([method]),
-            minLevel: entry.min_level,
-            maxLevel: entry.max_level,
-          });
+          const existing = locMap.get(locationId);
+          if (existing) {
+            existing.methods.add(method);
+            existing.minLevel = Math.min(existing.minLevel, entry.min_level);
+            existing.maxLevel = Math.max(existing.maxLevel, entry.max_level);
+          } else {
+            locMap.set(locationId, {
+              locationId,
+              locationName: location.name,
+              storyOrder: location.story_order,
+              methods: new Set([method]),
+              minLevel: entry.min_level,
+              maxLevel: entry.max_level,
+            });
+          }
         }
       }
     }

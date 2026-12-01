@@ -11,6 +11,7 @@ import {
   getBadgesEarned,
   getGameStarterSlugs,
   getLocationDisplayName,
+  getLocationEncounterAreas,
   getNextBoss,
   getTypeEffectiveness,
 } from "./dex.ts";
@@ -33,6 +34,25 @@ describe("buildDerivedDexIndex", () => {
       starlyLocations.some(
         (loc) => loc.locationId === "sinnoh-route-201",
       ),
+    ).toBe(true);
+  });
+
+  it("indexes multi-area locations like sinnoh-route-204 in pokemonLocations and exposes separate areas", () => {
+    const r204 = platinumBundle.locations["sinnoh-route-204"];
+    const areas = getLocationEncounterAreas(r204);
+    expect(areas.map((a) => a.id)).toEqual([
+      "south-towards-jubilife-city",
+      "north-towards-floaroma-town",
+    ]);
+
+    const starlyLocations = dexIndex.pokemonLocations["starly"];
+    expect(
+      starlyLocations.some((loc) => loc.locationId === "sinnoh-route-204"),
+    ).toBe(true);
+
+    const sunkernLocations = dexIndex.pokemonLocations["sunkern"];
+    expect(
+      sunkernLocations.some((loc) => loc.locationId === "sinnoh-route-204"),
     ).toBe(true);
   });
 });
