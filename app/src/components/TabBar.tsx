@@ -117,6 +117,7 @@ export function TabBar({
                   onClose(tab.id);
                 }}
                 aria-label={`Close ${tab.label} tab`}
+                title="Close tab (X)"
                 className="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded text-slate-400 transition hover:bg-slate-200/80 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-3 w-3" />

@@ -132,12 +132,11 @@ function WorkspaceShell({
         setIsSearchOpen((prev) => !prev);
         return;
       }
+      const keyLower = event.key.toLowerCase();
+      const isUnmodified = !event.metaKey && !event.ctrlKey && !event.altKey;
       if (
         (event.key === "/" ||
-          (!event.metaKey &&
-            !event.ctrlKey &&
-            !event.altKey &&
-            event.key.toLowerCase() === "r")) &&
+          (isUnmodified && (keyLower === "r" || keyLower === "x"))) &&
         !isSearchOpen &&
         encounterModalLocationId === null &&
         setModalLocationId === null
@@ -150,19 +149,35 @@ function WorkspaceShell({
           tag === "select" ||
           Boolean(target?.isContentEditable);
         if (!isTyping) {
-          event.preventDefault();
           if (event.key === "/") {
+            event.preventDefault();
             setIsSearchOpen(true);
-          } else {
+          } else if (keyLower === "r") {
+            event.preventDefault();
             setWorkspaceMode("tracker");
             activateTab(RUN_TAB.id);
+          } else if (
+            keyLower === "x" &&
+            workspaceMode === "tracker" &&
+            activeTabId !== RUN_TAB.id
+          ) {
+            event.preventDefault();
+            closeTab(activeTabId);
           }
         }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activateTab, isSearchOpen, encounterModalLocationId, setModalLocationId]);
+  }, [
+    activateTab,
+    activeTabId,
+    closeTab,
+    isSearchOpen,
+    encounterModalLocationId,
+    setModalLocationId,
+    workspaceMode,
+  ]);
 
   const handleOpenEncounterModal = useCallback((locationId: string) => {
     setEncounterModalLocationId(locationId);
