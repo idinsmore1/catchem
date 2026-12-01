@@ -11,6 +11,7 @@ import {
   Swords,
 } from "lucide-react";
 import { PokemonSprite } from "../components/PokemonSprite";
+import { TrainerSprite } from "../components/TrainerSprite";
 import { CategoryBadge, TypeBadge } from "../components/TypeBadge";
 import { formatStatName, formatTrainerDisplayName, getNextBoss } from "../data/dex";
 import type { DerivedDexIndex } from "../data/dex";
@@ -331,66 +332,70 @@ export function TrainerView({
       {/* Header Card */}
       <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              {trainer.trainer_class && (
-                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  {trainer.trainer_class}
-                </span>
-              )}
-              {isNextBoss && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                  <Shield className="h-3 w-3" />
-                  Next Boss
-                </span>
-              )}
-              {trainer.badge_number !== null && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                  <Award className="h-3 w-3" />
-                  Badge #{trainer.badge_number}
-                </span>
-              )}
-            </div>
+          <div className="flex min-w-0 items-start gap-4">
+            <TrainerSprite meta={bundle.meta} trainer={trainer} size={88} />
 
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-              {displayName}
-            </h1>
+            <div className="min-w-0 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {trainer.trainer_class && (
+                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                    {trainer.trainer_class}
+                  </span>
+                )}
+                {isNextBoss && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                    <Shield className="h-3 w-3" />
+                    Next Boss
+                  </span>
+                )}
+                {trainer.badge_number !== null && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                    <Award className="h-3 w-3" />
+                    Badge #{trainer.badge_number}
+                  </span>
+                )}
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {trainer.location_id && location && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenTab("location", trainer.location_id!, location.name)
-                  }
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                >
-                  <MapPin className="h-3.5 w-3.5" />
-                  <span>{location.name}</span>
-                </button>
-              )}
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+                {displayName}
+              </h1>
 
-              {(trainer.battle_format === "doubles" ||
-                trainer.battle_format === "multi") && (
-                <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-800">
-                  {formatBattleFormat(trainer.battle_format)}
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {trainer.location_id && location && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenTab("location", trainer.location_id!, location.name)
+                    }
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>{location.name}</span>
+                  </button>
+                )}
 
-              {trainer.specialty_type && specialtyLabel && (
-                <TypeBadge
-                  type={trainer.specialty_type}
-                  onClick={() =>
-                    onOpenTab("type", trainer.specialty_type!, specialtyLabel)
-                  }
-                />
-              )}
+                {(trainer.battle_format === "doubles" ||
+                  trainer.battle_format === "multi") && (
+                  <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-800">
+                    {formatBattleFormat(trainer.battle_format)}
+                  </span>
+                )}
 
-              {trainer.is_boss && trainer.level_cap !== null && (
-                <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 tabular-nums">
-                  Level cap {trainer.level_cap}
-                </span>
-              )}
+                {trainer.specialty_type && specialtyLabel && (
+                  <TypeBadge
+                    type={trainer.specialty_type}
+                    onClick={() =>
+                      onOpenTab("type", trainer.specialty_type!, specialtyLabel)
+                    }
+                  />
+                )}
+
+                {trainer.is_boss && trainer.level_cap !== null && (
+                  <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 tabular-nums">
+                    Level cap {trainer.level_cap}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 

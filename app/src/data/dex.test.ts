@@ -15,7 +15,7 @@ import {
   getNextBoss,
   getTypeEffectiveness,
 } from "./dex.ts";
-import { getPokemonSpriteUrls } from "./sprites.ts";
+import { getPokemonSpriteUrls, getTrainerSpriteUrls } from "./sprites.ts";
 
 const platinumBundle = JSON.parse(
   readFileSync(
@@ -206,5 +206,44 @@ describe("getLocationDisplayName", () => {
       "Hearthome City (Egg)",
     );
     expect(getLocationDisplayName(platinumBundle, run, "unknown-loc")).toBe("unknown-loc");
+  });
+});
+
+describe("getTrainerSpriteUrls", () => {
+  it("resolves portraits for Gym Leaders, Elite Four, and Champion and skips generic route trainers", () => {
+    const roark = getTrainerSpriteUrls(
+      platinumBundle.meta,
+      platinumBundle.trainers["leader-roark"],
+    );
+    expect(roark?.primary).toBe(
+      "https://play.pokemonshowdown.com/sprites/trainers/roark.png",
+    );
+
+    const wake = getTrainerSpriteUrls(
+      platinumBundle.meta,
+      platinumBundle.trainers["leader-wake"],
+    );
+    expect(wake?.primary).toBe(
+      "https://play.pokemonshowdown.com/sprites/trainers/crasherwake.png",
+    );
+
+    const cynthia = getTrainerSpriteUrls(
+      platinumBundle.meta,
+      platinumBundle.trainers["champion-cynthia"],
+    );
+    expect(cynthia?.primary).toBe(
+      "https://play.pokemonshowdown.com/sprites/trainers/cynthia-gen4.png",
+    );
+    expect(cynthia?.fallback).toBe(
+      "https://play.pokemonshowdown.com/sprites/trainers/cynthia.png",
+    );
+
+    const youngster = getTrainerSpriteUrls(platinumBundle.meta, {
+      name: "Michael",
+      trainer_class: "Youngster",
+      is_boss: false,
+      badge_number: null,
+    });
+    expect(youngster).toBeNull();
   });
 });
