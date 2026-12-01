@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { EvolutionTree } from "../components/EvolutionTree";
 import { PokemonSprite } from "../components/PokemonSprite";
 import { TypeBadge } from "../components/TypeBadge";
 import {
@@ -8,10 +9,10 @@ import {
   getLocationDisplayName,
   type DerivedDexIndex,
 } from "../data/dex";
+import { buildEvolutionTree } from "../data/evolutions";
 import { calculateActualStats } from "../data/stats";
 import type {
   BaseStats,
-  EvolutionStep,
   GameBundle,
   MoveCategory,
   PokemonEntry,
@@ -62,126 +63,6 @@ function toTitleCase(slug: string): string {
 
 function formatDexNumber(num: number): string {
   return String(num).padStart(3, "0");
-}
-
-function resolvePokemonSlug(
-  bundle: GameBundle,
-  speciesOrSlug: string,
-): string | null {
-  if (speciesOrSlug in bundle.pokemon) {
-    return speciesOrSlug;
-  }
-  let fallback: string | null = null;
-  for (const [slug, entry] of Object.entries(bundle.pokemon)) {
-    if (entry.species_slug === speciesOrSlug) {
-      if (entry.is_default_form) {
-        return slug;
-      }
-      if (!fallback) {
-        fallback = slug;
-      }
-    }
-  }
-  return fallback;
-}
-
-function formatSingleEvolutionCondition(
-  bundle: GameBundle,
-  step: EvolutionStep,
-): string {
-  const itemName = step.item
-    ? (bundle.items[step.item]?.name ?? toTitleCase(step.item))
-    : null;
-
-  if (step.trigger === "level-up") {
-    if (step.min_level !== null && step.condition_text) {
-      return `at Lv. ${step.min_level} (${step.condition_text})`;
-    }
-    if (step.min_level !== null) {
-      return `at Lv. ${step.min_level}`;
-    }
-    if (step.condition_text) {
-      return `on level up (${step.condition_text})`;
-    }
-    return "on level up";
-  }
-
-  if (step.trigger === "use-item") {
-    if (itemName && step.condition_text) {
-      return `with ${itemName} (${step.condition_text})`;
-    }
-    if (itemName) {
-      return `with ${itemName}`;
-    }
-    return "with an item";
-  }
-
-  if (step.trigger === "trade") {
-    if (itemName && step.condition_text) {
-      return `when traded holding ${itemName} (${step.condition_text})`;
-    }
-    if (itemName) {
-      return `when traded holding ${itemName}`;
-    }
-    if (step.condition_text) {
-      return `when traded (${step.condition_text})`;
-    }
-    return "when traded";
-  }
-
-  if (step.trigger === "shed") {
-    return step.min_level !== null
-      ? `at Lv. ${step.min_level} with an empty party slot`
-      : "with an empty party slot";
-  }
-
-  const parts: string[] = [toTitleCase(step.trigger)];
-  if (step.min_level !== null) parts.push(`Lv. ${step.min_level}`);
-  if (itemName) parts.push(itemName);
-  if (step.condition_text) parts.push(step.condition_text);
-  return parts.join(" ");
-}
-
-interface GroupedEvolutionTarget {
-  targetSlug: string;
-  targetName: string;
-  conditionSummary: string;
-}
-
-function groupEvolutions(
-  bundle: GameBundle,
-  steps: EvolutionStep[],
-): GroupedEvolutionTarget[] {
-  const grouped = new Map<
-    string,
-    { targetName: string; conditions: string[] }
-  >();
-
-  for (const step of steps) {
-    const targetSlug = resolvePokemonSlug(bundle, step.to_species);
-    if (!targetSlug) continue;
-    const targetEntry = bundle.pokemon[targetSlug];
-    if (!targetEntry) continue;
-
-    const cond = formatSingleEvolutionCondition(bundle, step);
-    const existing = grouped.get(targetSlug);
-    if (existing) {
-      if (!existing.conditions.includes(cond)) {
-        existing.conditions.push(cond);
-      }
-    } else {
-      grouped.set(targetSlug, {
-        targetName: targetEntry.display_name,
-        conditions: [cond],
-      });
-    }
-  }
-
-  return Array.from(grouped.entries()).map(([targetSlug, data]) => ({
-    targetSlug,
-    targetName: data.targetName,
-    conditionSummary: data.conditions.join(" or "),
-  }));
 }
 
 function findRunEncounterForFamily(
@@ -344,6 +225,11 @@ export function PokemonView({
     [dexIndex, pokemon, pokemonSlug, run],
   );
 
+  const evolutionTree = useMemo(
+    () => (pokemon ? buildEvolutionTree(bundle, dexIndex, pokemonSlug) : null),
+    [bundle, dexIndex, pokemon, pokemonSlug],
+  );
+
   const locations = dexIndex.pokemonLocations[pokemonSlug] ?? [];
 
   if (!pokemon) {
@@ -354,96 +240,6 @@ export function PokemonView({
       </div>
     );
   }
-
-  const renderPokemonLink = (slug: string, label: string, keyPrefix = ""): ReactNode => (
-    <button
-      key={`${keyPrefix}${slug}`}
-      type="button"
-      onClick={() => onOpenTab("pokemon", slug, label)}
-      className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
-    >
-      {label}
-    </button>
-  );
-
-  const renderEvolutionSummary = (): ReactNode => {
-    const preEvo = dexIndex.preEvolutionByPokemon[pokemonSlug] ?? null;
-    const directTargets = groupEvolutions(bundle, pokemon.evolutions);
-
-    const parts: ReactNode[] = [];
-
-    if (preEvo) {
-      const fromEntry = bundle.pokemon[preEvo.fromSlug];
-      if (fromEntry) {
-        const cond = formatSingleEvolutionCondition(bundle, preEvo.step);
-        parts.push(
-          <span key="pre-evo">
-            Evolves from{" "}
-            {renderPokemonLink(preEvo.fromSlug, fromEntry.display_name, "pre-")}
-            {" "}
-            {cond}.
-          </span>,
-        );
-      }
-    }
-
-    if (directTargets.length === 1) {
-      const first = directTargets[0];
-      const nextEntry = bundle.pokemon[first.targetSlug];
-      const secondTargets = nextEntry
-        ? groupEvolutions(bundle, nextEntry.evolutions)
-        : [];
-
-      if (secondTargets.length === 1 && !preEvo) {
-        const second = secondTargets[0];
-        parts.push(
-          <span key="next-chain">
-            Evolves into{" "}
-            {renderPokemonLink(first.targetSlug, first.targetName, "evo1-")}
-            {" "}
-            {first.conditionSummary}, then{" "}
-            {renderPokemonLink(second.targetSlug, second.targetName, "evo2-")}
-            {" "}
-            {second.conditionSummary}.
-          </span>,
-        );
-      } else {
-        parts.push(
-          <span key="next-single">
-            Evolves into{" "}
-            {renderPokemonLink(first.targetSlug, first.targetName, "evo-")}
-            {" "}
-            {first.conditionSummary}.
-          </span>,
-        );
-      }
-    } else if (directTargets.length > 1) {
-      parts.push(
-        <span key="next-branch">
-          Evolves into{" "}
-          {directTargets.map((target, idx) => (
-            <span key={target.targetSlug}>
-              {idx > 0 && (idx === directTargets.length - 1 ? ", or " : ", ")}
-              {renderPokemonLink(target.targetSlug, target.targetName, "branch-")}
-              {" "}
-              <span className="text-slate-500">({target.conditionSummary})</span>
-            </span>
-          ))}
-          .
-        </span>,
-      );
-    }
-
-    if (parts.length === 0) {
-      return <p className="mt-2 text-sm text-slate-500">Does not evolve.</p>;
-    }
-
-    return (
-      <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-slate-600">
-        {parts}
-      </p>
-    );
-  };
 
   const dexNumberLine =
     pokemon.regional_dex !== null
@@ -490,99 +286,109 @@ export function PokemonView({
     <div className="flex flex-col gap-4">
       {/* 1. Top Hero Header */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start min-w-0 flex-1">
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-indigo-200/70 bg-indigo-50/70">
-              <PokemonSprite meta={bundle.meta} pokemon={pokemon} size={80} />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                  {pokemon.display_name}
-                </h1>
-                <span className="text-sm text-slate-500">{dexNumberLine}</span>
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+          <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:items-center lg:gap-5">
+            <div className="flex min-w-0 shrink-0 flex-col gap-4 sm:flex-row sm:items-start">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-indigo-200/70 bg-indigo-50/70">
+                <PokemonSprite meta={bundle.meta} pokemon={pokemon} size={80} />
               </div>
 
-              {/* Types & Abilities */}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5">
-                  {pokemon.types.map((typeSlug) => (
-                    <TypeBadge
-                      key={typeSlug}
-                      type={typeSlug}
-                      onClick={() =>
-                        onOpenTab("type", typeSlug, toTitleCase(typeSlug))
-                      }
-                    />
-                  ))}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+                    {pokemon.display_name}
+                  </h1>
+                  <span className="text-sm text-slate-500">{dexNumberLine}</span>
                 </div>
 
-                {pokemon.abilities.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-600 sm:ml-1">
-                    <span className="text-slate-500">
-                      {pokemon.abilities.length > 1 ? "Abilities:" : "Ability:"}
+                {/* Types & Abilities */}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {pokemon.types.map((typeSlug) => (
+                      <TypeBadge
+                        key={typeSlug}
+                        type={typeSlug}
+                        onClick={() =>
+                          onOpenTab("type", typeSlug, toTitleCase(typeSlug))
+                        }
+                      />
+                    ))}
+                  </div>
+
+                  {pokemon.abilities.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-600 sm:ml-1">
+                      <span className="text-slate-500">
+                        {pokemon.abilities.length > 1 ? "Abilities:" : "Ability:"}
+                      </span>
+                      {pokemon.abilities.map((abilitySlug, idx) => {
+                        const abilityName =
+                          bundle.abilities[abilitySlug]?.name ??
+                          toTitleCase(abilitySlug);
+                        return (
+                          <span key={abilitySlug} className="inline-flex items-center">
+                            {idx > 0 && <span className="mr-1.5 text-slate-400">/</span>}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenTab("ability", abilitySlug, abilityName)
+                              }
+                              className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
+                            >
+                              {abilityName}
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Alternate Forms */}
+                {formSlugs.length > 1 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-medium text-slate-500 mr-1">
+                      Forms:
                     </span>
-                    {pokemon.abilities.map((abilitySlug, idx) => {
-                      const abilityName =
-                        bundle.abilities[abilitySlug]?.name ??
-                        toTitleCase(abilitySlug);
+                    {formSlugs.map((formSlug) => {
+                      const formEntry = bundle.pokemon[formSlug];
+                      const isCurrent = formSlug === pokemonSlug;
+                      const pillLabel = formEntry.form_name ?? formEntry.display_name;
                       return (
-                        <span key={abilitySlug} className="inline-flex items-center">
-                          {idx > 0 && <span className="mr-1.5 text-slate-400">/</span>}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenTab("ability", abilitySlug, abilityName)
-                            }
-                            className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
-                          >
-                            {abilityName}
-                          </button>
-                        </span>
+                        <button
+                          key={formSlug}
+                          type="button"
+                          onClick={() =>
+                            onOpenTab("pokemon", formSlug, formEntry.display_name)
+                          }
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition cursor-pointer ${
+                            isCurrent
+                              ? "border-indigo-600 bg-indigo-600 text-white"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
+                          }`}
+                        >
+                          {pillLabel}
+                        </button>
                       );
                     })}
                   </div>
                 )}
               </div>
-
-              {/* Alternate Forms */}
-              {formSlugs.length > 1 && (
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-medium text-slate-500 mr-1">
-                    Forms:
-                  </span>
-                  {formSlugs.map((formSlug) => {
-                    const formEntry = bundle.pokemon[formSlug];
-                    const isCurrent = formSlug === pokemonSlug;
-                    const pillLabel = formEntry.form_name ?? formEntry.display_name;
-                    return (
-                      <button
-                        key={formSlug}
-                        type="button"
-                        onClick={() =>
-                          onOpenTab("pokemon", formSlug, formEntry.display_name)
-                        }
-                        className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition cursor-pointer ${
-                          isCurrent
-                            ? "border-indigo-600 bg-indigo-600 text-white"
-                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
-                        }`}
-                      >
-                        {pillLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Evolution Summary */}
-              {renderEvolutionSummary()}
             </div>
+
+            {/* Visual Evolution Tree (to the right of Pokémon info) */}
+            {evolutionTree && (
+              <div className="min-w-0 max-w-full">
+                <EvolutionTree
+                  meta={bundle.meta}
+                  root={evolutionTree}
+                  onOpenTab={onOpenTab}
+                />
+              </div>
+            )}
           </div>
 
           {/* Right: In your run status card */}
-          <div className="w-full shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 lg:w-64">
+          <div className="w-full shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 xl:w-64">
             <div className="text-xs font-medium text-slate-500">In your run</div>
             {runEncounter && runEncounter.pokemonSlug ? (
               (() => {

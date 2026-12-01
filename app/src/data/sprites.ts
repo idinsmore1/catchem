@@ -142,3 +142,15 @@ export function getPokemonBoxIconUrls(
     fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-viii/icons/${pokemon.id}.png`,
   };
 }
+
+/**
+ * Resolve PokeAPI item sprite URLs (24x24 pixel art) for an item slug such as
+ * `"metal-coat"`, `"water-stone"`, `"kings-rock"`, or `"up-grade"`.
+ */
+export function getItemSpriteUrls(itemSlug: string): PokemonSpriteUrls {
+  const normalized = itemSlug.trim().toLowerCase();
+  return {
+    primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${normalized}.png`,
+    fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/dream-world/${normalized}.png`,
+  };
+}
