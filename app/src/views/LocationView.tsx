@@ -562,7 +562,7 @@ export function LocationView({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {filteredAndSortedRows.length === 0 ? (
                   <tr>
                     <td
@@ -573,7 +573,19 @@ export function LocationView({
                     </td>
                   </tr>
                 ) : (
-                  filteredAndSortedRows.map((row) => {
+                  filteredAndSortedRows.map((row, idx) => {
+                    const prevRow = idx > 0 ? filteredAndSortedRows[idx - 1] : null;
+                    const isSectionBreak =
+                      prevRow !== null &&
+                      (sortKey === "default" || sortKey === "location") &&
+                      prevRow.method !== row.method;
+                    const rowBorderClass =
+                      idx === 0
+                        ? ""
+                        : isSectionBreak
+                          ? "border-t-2 border-slate-300/90"
+                          : "border-t border-slate-100";
+
                     const dupe = dupesClauseActive
                       ? findDupeEncounter(dexIndex, run.encounters, row.pokemonId)
                       : null;
@@ -589,7 +601,7 @@ export function LocationView({
                     return (
                       <tr
                         key={row.key}
-                        className="align-middle transition hover:bg-slate-50/70"
+                        className={`${rowBorderClass} align-middle transition hover:bg-slate-50/70`}
                       >
                         <td className="py-3 pr-4 whitespace-nowrap">
                           <button
