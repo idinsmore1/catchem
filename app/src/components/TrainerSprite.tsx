@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react";
-import { getTrainerSpriteUrls } from "../data/sprites";
+import { getBossVsSpriteUrls, getTrainerSpriteUrls } from "../data/sprites";
 import type { GameMeta, TrainerEntry } from "../types/bundle";
 
 export interface TrainerSpriteProps {
@@ -84,5 +84,56 @@ export function TrainerSprite({
         style={{ imageRendering: "pixelated" }}
       />
     </div>
+  );
+}
+
+export interface BossVsSpriteProps {
+  meta: Pick<GameMeta, "generation">;
+  trainer: Pick<TrainerEntry, "name" | "trainer_class" | "is_boss" | "badge_number">;
+  className?: string;
+}
+
+/**
+ * Right-anchored Gen 4 VS battle-intro sprite for boss cards on the Run overview.
+ * Fades smoothly on the left edge so card text remains crisp and readable.
+ */
+export function BossVsSprite({
+  meta,
+  trainer,
+  className = "",
+}: BossVsSpriteProps): ReactElement | null {
+  const urls = getBossVsSpriteUrls(meta, trainer);
+  const [src, setSrc] = useState<string | null>(urls?.primary ?? null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setSrc(urls?.primary ?? null);
+    setFailed(false);
+  }, [urls?.primary]);
+
+  if (!urls || !src || failed) {
+    return null;
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      onError={() => {
+        if (src !== urls.fallback) {
+          setSrc(urls.fallback);
+        } else {
+          setFailed(true);
+        }
+      }}
+      className={`pointer-events-none select-none object-cover object-top ${className}`.trim()}
+      style={{
+        imageRendering: "pixelated",
+        maskImage: "linear-gradient(to right, transparent 0%, black 26%)",
+        WebkitMaskImage: "linear-gradient(to right, transparent 0%, black 26%)",
+      }}
+    />
   );
 }

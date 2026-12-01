@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from "react";
 import { Check, Pencil, Plus, X } from "lucide-react";
+import { BossVsSprite } from "../components/TrainerSprite";
 import { getNextBoss, type DerivedDexIndex } from "../data/dex";
 import type { GameBundle } from "../types/bundle";
 import {
@@ -445,9 +446,21 @@ export function RunView({
                   key={boss.id}
                   type="button"
                   onClick={() => onOpenTab("trainer", boss.id, boss.trainer.name)}
-                  className={`flex flex-col justify-between rounded-lg border px-3.5 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${cardClasses}`}
+                  className={`group relative flex min-h-[78px] cursor-pointer flex-col justify-between overflow-hidden rounded-lg border px-3.5 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${cardClasses}`}
                 >
-                  <div>
+                  <BossVsSprite
+                    meta={bundle.meta}
+                    trainer={boss.trainer}
+                    className={`absolute top-0 right-0 h-full w-24 transition-opacity ${
+                      isNext
+                        ? "opacity-95 group-hover:opacity-100"
+                        : isBeaten
+                          ? "opacity-75 group-hover:opacity-90"
+                          : "opacity-85 group-hover:opacity-100"
+                    }`}
+                  />
+
+                  <div className="relative z-10 pr-16">
                     <div className="truncate text-sm font-bold">
                       {boss.trainer.name}
                     </div>
@@ -461,13 +474,13 @@ export function RunView({
                   </div>
 
                   {isNext && (
-                    <div className="mt-2 text-xs font-semibold text-white">
+                    <div className="relative z-10 mt-2 text-xs font-semibold text-white">
                       Next
                     </div>
                   )}
 
                   {isBeaten && (
-                    <div className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                    <div className="relative z-10 mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       Beaten
                     </div>

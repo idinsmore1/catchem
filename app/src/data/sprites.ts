@@ -32,6 +32,23 @@ const TRAINER_SPRITE_ALIASES: Record<string, string> = {
 
 const GEN4_VARIANT_SLUGS = new Set(["cynthia", "lance", "clair", "blue", "red"]);
 
+const BULBAGARDEN_VS_SPRITES: Record<string, string> = {
+  roark: "https://archives.bulbagarden.net/media/upload/6/62/VSRoark.png",
+  gardenia: "https://archives.bulbagarden.net/media/upload/c/cb/VSGardenia.png",
+  fantina: "https://archives.bulbagarden.net/media/upload/2/2c/VSFantina.png",
+  maylene: "https://archives.bulbagarden.net/media/upload/c/c2/VSMaylene.png",
+  crasherwake:
+    "https://archives.bulbagarden.net/media/upload/f/f0/VSCrasher_Wake.png",
+  byron: "https://archives.bulbagarden.net/media/upload/5/55/VSByron.png",
+  candice: "https://archives.bulbagarden.net/media/upload/a/a6/VSCandice.png",
+  volkner: "https://archives.bulbagarden.net/media/upload/9/97/VSVolkner.png",
+  aaron: "https://archives.bulbagarden.net/media/upload/2/28/VSAaron.png",
+  bertha: "https://archives.bulbagarden.net/media/upload/9/9d/VSBertha.png",
+  flint: "https://archives.bulbagarden.net/media/upload/9/94/VSFlint.png",
+  lucian: "https://archives.bulbagarden.net/media/upload/4/45/VSLucian.png",
+  cynthia: "https://archives.bulbagarden.net/media/upload/b/b1/VSCynthia.png",
+};
+
 function normalizeTrainerSpriteSlug(rawName: string): string {
   const cleaned = rawName
     .replace(/\s*\([^)]*\)\s*/g, " ")
@@ -39,6 +56,26 @@ function normalizeTrainerSpriteSlug(rawName: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "");
   return TRAINER_SPRITE_ALIASES[cleaned] ?? cleaned;
+}
+
+/**
+ * Resolve VS battle-intro mugshot URLs (Bulbagarden Archives) for Gym Leaders,
+ * Elite Four, and Champions, falling back to Showdown trainer sprites.
+ */
+export function getBossVsSpriteUrls(
+  meta: Pick<GameMeta, "generation">,
+  trainer: Pick<TrainerEntry, "name" | "trainer_class" | "is_boss" | "badge_number">,
+): PokemonSpriteUrls | null {
+  const showdown = getTrainerSpriteUrls(meta, trainer);
+  if (!showdown) {
+    return null;
+  }
+  const slug = normalizeTrainerSpriteSlug(trainer.name);
+  const vsUrl = BULBAGARDEN_VS_SPRITES[slug];
+  if (vsUrl) {
+    return { primary: vsUrl, fallback: showdown.primary };
+  }
+  return showdown;
 }
 
 /**
